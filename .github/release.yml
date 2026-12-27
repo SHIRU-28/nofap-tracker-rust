@@ -1,0 +1,22 @@
+# Release-notes categorization: pull requests are grouped by label when
+# GitHub auto-generates release notes. Hand-written notes (see Releases)
+# remain the primary source.
+changelog:
+  exclude:
+    labels:
+      - "ignore-for-release"
+  categories:
+    - title: "New features"
+      labels:
+        - "enhancement"
+        - "feature"
+    - title: "Bug fixes"
+      labels:
+        - "bugfix"
+        - "bug"
+    - title: "Documentation"
+      labels:
+        - "documentation"
+    - title: "Other changes"
+      labels:
+        - "*"

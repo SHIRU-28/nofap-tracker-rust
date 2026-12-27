@@ -1,36 +1,80 @@
-# NoFap Tracker
+<p align="center">
+  <img src="app/icons/icon.png" width="128" alt="NoFap Tracker app icon — white paintbrush drawing a checkmark on dark glass" />
+</p>
+
+<h1 align="center">NoFap Tracker</h1>
+
+<p align="center">
+  <strong>Free, open-source NoFap streak tracker &amp; calendar widget for
+  Linux, Windows and macOS.</strong><br/>
+  Liquid-glass calendar, insights and milestones — written in Rust,
+  CPU-only, ~0% idle CPU/GPU.
+</p>
+
+<p align="center">
+  <a href="https://github.com/SHIRU-28/nofap-tracker-rust/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SHIRU-28/nofap-tracker-rust" /></a>
+  <a href="https://github.com/SHIRU-28/nofap-tracker-rust/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/SHIRU-28/nofap-tracker-rust/total" /></a>
+  <a href="https://github.com/SHIRU-28/nofap-tracker-rust/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/SHIRU-28/nofap-tracker-rust/build.yml?branch=master" /></a>
+  <img alt="Platforms: Linux, Windows, macOS" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue" />
+  <a href="LICENSE"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/github/license/SHIRU-28/nofap-tracker-rust" /></a>
+</p>
+
+---
 
 A NoFap journey-tracking calendar widget with a colorless **Liquid Glass**
 material (frosted translucent panels, specular rims and light sweeps) in an
-Apple-inspired light theme. It comes in two forms sharing the same views
-(Calendar / Insights / Milestones) and the same marks data format:
+Apple-inspired light theme — a free habit/streak tracker for building
+discipline and breaking bad habits, one day at a time. It comes in two
+forms sharing the same views (Calendar / Insights / Milestones) and the
+same marks data format:
 
 - a **KDE Plasma plasmoid** (`plasmoid/`) for Linux desktops, and
 - a **cross-platform Rust widget app** (`app/`, binary `nofap-widget`) for
   Linux, Windows and macOS — CPU software-rendered (tiny-skia) and
-  redraw-on-demand, so idle CPU/GPU use is ~0%.
+  redraw-on-demand, so idle CPU/GPU use is ~0% (no GPU glass effects).
 
-## Install
+## Screenshots
 
-### Cross-platform app (`app/`)
+| Calendar | Insights | Milestones |
+|:---:|:---:|:---:|
+| <img src="docs/images/widget-calendar.png" width="300" alt="NoFap Tracker calendar view — December with green clean days, amber edge days and red relapse days, current/best streak cards and a This week strip" /> | <img src="docs/images/widget-insights.png" width="300" alt="Insights view — clean percentage donut chart and weekly balance radar by weekday" /> | <img src="docs/images/widget-milestones.png" width="300" alt="Milestones view — streak goal ring and hexagon with 7, 14, 21 and 30 day milestone cards" /> |
 
-Prebuilt installers are attached to GitHub Actions runs of the
-`Build and package` workflow (`.github/workflows/build.yml`); there is no
-public release yet.
+Widget renders (2×, sample data). The identical build runs on Linux,
+Windows and macOS — here it is live on macOS, the transparent glass
+letting the wallpaper through:
 
-- **Linux** — `.deb`: `sudo dpkg -i nofap-tracker_*_amd64.deb` (or install
-  with your package manager). (No AppImage is shipped by CI — it can be
-  built from source, see below; the `.deb` covers Linux installs.)
-  On Linux the widget is a Wayland layer-shell overlay pinned to a screen
-  corner.
-- **Windows** — run the NSIS installer (`nofap-widget-setup.exe`, built
-  from the hand-written script in `app/packager/installer.nsi`) and
-  follow the wizard. The widget window is undecorated, transparent and
-  always-on-top.
-- **macOS** — open the `.dmg` and drag **NoFap Tracker.app** to
-  `Applications`. The app is not notarized/signed, so Gatekeeper may block
-  the first launch: right-click the app → *Open* → *Open anyway* (or run
+<p align="center">
+  <img src="docs/images/macos-calendar.png" width="400" alt="NoFap Tracker running on macOS — transparent liquid-glass widget floating over a red desktop wallpaper" />
+</p>
+
+## Download &amp; Install
+
+### Cross-platform app (`app/`) — Linux · Windows · macOS
+
+Grab the installer for your OS from the
+[**latest release**](https://github.com/SHIRU-28/nofap-tracker-rust/releases/latest):
+
+- **Linux (`.deb`)** —
+  [nofap-tracker_1.0.0_linux_amd64.deb](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_linux_amd64.deb):
+  `sudo dpkg -i nofap-tracker_1.0.0_linux_amd64.deb` (or install with your
+  package manager). (No AppImage ships yet — it can be built from source,
+  see below; the `.deb` covers Linux installs.) On Linux the widget is a
+  Wayland layer-shell overlay pinned to a screen corner; use
+  `--anchor top-right|bottom-right|top-left|bottom-left` to move it.
+- **Windows** —
+  [nofap-tracker_1.0.0_windows_setup.exe](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_windows_setup.exe):
+  run the NSIS installer and follow the wizard. The widget window is
+  undecorated, transparent, always-on-top, and does not appear in the
+  taskbar. (Unsigned build — SmartScreen may warn on first run; choose
+  *More info → Run anyway*.)
+- **macOS** —
+  [nofap-tracker_1.0.0_macos_apple-silicon.dmg](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_macos_apple-silicon.dmg):
+  open the `.dmg` and drag **NoFap Tracker.app** to `Applications`. Apple
+  Silicon build; on Intel Macs build from source (below). The app is not
+  notarized/signed, so Gatekeeper may block the first launch: right-click
+  the app → *Open* → *Open anyway* (or run
   `xattr -dr com.apple.quarantine "/Applications/NoFap Tracker.app"`).
+  It runs as an accessory app — no Dock icon, no menu-bar clutter.
 
 ### KDE plasmoid (Linux, primary desktop widget)
 
@@ -72,6 +116,7 @@ cargo build --release --manifest-path app/Cargo.toml
 ./app/target/release/nofap-widget            # run the widget
 ./app/target/release/nofap-widget --check-data
 ./app/target/release/nofap-widget --import-data marks.json
+./app/target/release/nofap-widget --render-png shot.png   # QA: settled frame → PNG
 ```
 
 Packaging (installers are built with
