@@ -27,7 +27,7 @@ use crate::model::{
     Action, HitRect, Marks, SimpleDate, best_streak, current_streak, get_state, marks_from_json,
     month_clean, next_state, set_state, state_rgb, today_local,
 };
-use crate::render::{AnimState, Particle, ViewParams, draw_widget};
+use crate::render::{AnimState, INS_MAX_SCROLL, Particle, ViewParams, draw_widget};
 use crate::text::Fonts;
 
 // ---------------- paths & persistence ----------------
@@ -199,6 +199,8 @@ pub struct Core {
     pub hover_in: bool,
     pub pressed: Option<(f64, f64)>,
     pub particles: Vec<Particle>,
+    /// Insights-tab scroll offset (logical px, 0 = top, clamped).
+    pub insights_scroll: f32,
     wheel_accum: f64,
     last_wheel: Instant,
     was_animating: bool,
@@ -230,6 +232,7 @@ impl Core {
             hover_in: false,
             pressed: None,
             particles: Vec::new(),
+            insights_scroll: 0.0,
             wheel_accum: 0.0,
             last_wheel: now,
             was_animating: true, // first idle frame trims the startup heap
@@ -423,10 +426,28 @@ impl Core {
         self.pressed = None;
     }
 
-    /// Scroll axis (calendar tab only, throttled like the original).
+    /// Scroll axis: calendar tab changes month (throttled); insights tab
+    /// scrolls the insights column (continuous, clamped).
     /// `absolute` is the pixel delta, `discrete` the wheel-step count.
     /// Returns true if the month changed and the backend should redraw.
     pub fn on_axis(&mut self, absolute: f64, discrete: i32) -> bool {
+        if self.tab == 1 {
+            // Insights tab: wheel scrolls the column (plasmoid Flickable).
+            // Positive delta scrolls forward/down, same sign convention
+            // as the calendar month wheel below. Applied continuously
+            // (no 300ms month throttle) and clamped to the content.
+            let dv = if absolute != 0.0 {
+                absolute
+            } else {
+                discrete as f64 * 10.0
+            };
+            let new = (self.insights_scroll + dv as f32).clamp(0.0, INS_MAX_SCROLL);
+            if (new - self.insights_scroll).abs() > 0.01 {
+                self.insights_scroll = new;
+                return true;
+            }
+            return false;
+        }
         if self.tab != 0 {
             return false;
         }
@@ -485,6 +506,7 @@ impl Core {
             particles: &self.particles,
             now,
             displayed,
+            scroll: self.insights_scroll,
         };
         self.hits = draw_widget(pix, &mut self.fonts, scale, &params);
         DrawOutcome {

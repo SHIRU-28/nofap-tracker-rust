@@ -5,8 +5,8 @@
 use std::time::{Duration, Instant};
 
 use tiny_skia::{
-    Color, FillRule, GradientStop, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point, Shader,
-    SpreadMode, Stroke, Transform,
+    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point,
+    Shader, SpreadMode, Stroke, Transform,
 };
 
 use crate::model::{
@@ -144,6 +144,8 @@ pub struct ViewParams<'a> {
     /// (current streak, best streak, displayed-month clean) currently shown
     /// (interpolated by the caller during stat animations).
     pub displayed: (i32, i32, i32),
+    /// Insights-tab scroll offset in logical px (0 = top). Ignored by other tabs.
+    pub scroll: f32,
 }
 
 struct Ctx<'a> {
@@ -272,8 +274,17 @@ impl<'a> Ctx<'a> {
         if sweep.abs() < 0.01 {
             return;
         }
+        // Round caps (QML Canvas lineCap="round" for the donut; also
+        // matches the milestones progress ring).
         let path = self.arc_path(cx, cy, r, a0, sweep);
-        self.stroke(&path, c, w);
+        let p = self.solid(c);
+        let st = Stroke {
+            width: self.v(w),
+            line_cap: LineCap::Round,
+            ..Default::default()
+        };
+        self.pix
+            .stroke_path(&path, &p, &st, Transform::identity(), None);
     }
     fn poly_path(&self, pts: &[(f32, f32)], close: bool) -> Path {
         let mut pb = PathBuilder::new();
@@ -287,7 +298,22 @@ impl<'a> Ctx<'a> {
         if close {
             pb.close();
         }
-        pb.finish().expect("poly path")
+        // Degenerate inputs (single point, or all points coincident —
+        // e.g. a radar polygon at grow=0) make finish() return None;
+        // fall back to a tiny triangle at the first point instead of
+        // panicking inside a pointer/animation handler.
+        match pb.finish() {
+            Some(p) => p,
+            None => {
+                let (x, y) = pts.first().copied().unwrap_or((0.0, 0.0));
+                let mut pb = PathBuilder::new();
+                pb.move_to(self.v(x), self.v(y));
+                pb.line_to(self.v(x + 0.01), self.v(y));
+                pb.line_to(self.v(x), self.v(y + 0.01));
+                pb.close();
+                pb.finish().expect("fallback poly path")
+            }
+        }
     }
     fn line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, c: Color, w: f32) {
         let path = self.poly_path(&[(x1, y1), (x2, y2)], false);
@@ -389,6 +415,15 @@ const DOCK_Y: f32 = 554.0;
 const PAD: f32 = 20.0;
 const CONTENT_W: f32 = LOGICAL_W - 2.0 * PAD; // 340
 
+/// Insights scroll viewport (logical px): content is drawn into a temp
+/// pixmap translated by -scroll and composited only inside this band
+/// (the plasmoid's Flickable clip area, above the dock).
+pub const INS_VIEW_TOP: f32 = 10.0;
+pub const INS_VIEW_BOTTOM: f32 = DOCK_Y - 6.0; // 548
+/// Total insights column height incl. top/bottom margins (QML layout sum).
+pub const INS_CONTENT_H: f32 = 1142.0;
+pub const INS_MAX_SCROLL: f32 = INS_CONTENT_H - (INS_VIEW_BOTTOM - INS_VIEW_TOP); // 604
+
 pub fn draw_widget(
     pix: &mut Pixmap,
     fonts: &mut Fonts,
@@ -457,7 +492,59 @@ pub fn draw_widget(
 
     match p.tab {
         0 => draw_calendar(&mut ctx, p),
-        1 => draw_insights(&mut ctx, p),
+        1 => {
+            // Scrollable insights: render into a temp pixmap (content
+            // translated by -scroll inside draw_insights), then composite
+            // only the viewport band over the card background. This gives
+            // true clipping at the stage edges without a clip stack.
+            let scale = ctx.s;
+            let mut composited = false;
+            if let Some(mut tmp) = Pixmap::new(ctx.pix.width(), ctx.pix.height()) {
+                tmp.fill(Color::TRANSPARENT);
+                let hits = {
+                    let mut tctx = Ctx {
+                        pix: &mut tmp,
+                        fonts: &mut *ctx.fonts,
+                        s: scale,
+                        hits: Vec::new(),
+                    };
+                    draw_insights(&mut tctx, p);
+                    tctx.hits
+                };
+                let w = ctx.pix.width() as usize;
+                let y0 = ((INS_VIEW_TOP * scale).round() as usize).min(ctx.pix.height() as usize);
+                let y1 =
+                    ((INS_VIEW_BOTTOM * scale).round() as usize).min(ctx.pix.height() as usize);
+                let src = tmp.data();
+                let dst = ctx.pix.data_mut();
+                for idx in y0 * w..y1 * w {
+                    let s4 = &src[idx * 4..idx * 4 + 4];
+                    let sa = s4[3] as f32 / 255.0;
+                    if sa <= 0.0 {
+                        continue;
+                    }
+                    let d4 = &mut dst[idx * 4..idx * 4 + 4];
+                    if sa >= 1.0 {
+                        d4.copy_from_slice(s4);
+                    } else {
+                        // premultiplied source-over
+                        let inv = 1.0 - sa;
+                        for c in 0..3 {
+                            d4[c] = (s4[c] as f32 + d4[c] as f32 * inv).min(255.0) as u8;
+                        }
+                        d4[3] = (s4[3] as f32 + d4[3] as f32 * inv).min(255.0) as u8;
+                    }
+                }
+                // Keep only hits intersecting the viewport band.
+                ctx.hits.extend(hits.into_iter().filter(|h| {
+                    h.y + h.h > INS_VIEW_TOP && h.y < INS_VIEW_BOTTOM
+                }));
+                composited = true;
+            }
+            if !composited {
+                draw_insights(&mut ctx, p);
+            }
+        }
         _ => draw_milestones(&mut ctx, p),
     }
     draw_dock(&mut ctx, p);
@@ -912,355 +999,294 @@ fn day_cell_colors(st: &str, hovered: bool, _clear: bool) -> (Color, Color, Colo
     }
 }
 
-fn section_title(ctx: &mut Ctx, x: f32, y: f32, title: &str, right: Option<&str>) {
-    ctx.text(title, x, y + 13.0, 13.0, true, col(C_WHITE, 0.92));
+/// Card title row used by insights cards: 13px medium title at left,
+/// optional right-aligned label. `y` is the card top; margins 14 (QML).
+fn ins_card_title(ctx: &mut Ctx, x: f32, y: f32, w: f32, title: &str, right: Option<&str>) {
+    ctx.text(title, x + 14.0, y + 25.0, 13.0, true, col(C_WHITE, 1.0));
     if let Some(r) = right {
-        ctx.text_right(
-            r,
-            LOGICAL_W - PAD - 14.0,
-            y + 12.0,
-            10.0,
-            false,
-            col(C_MUTED, 0.8),
-        );
+        ctx.text_right(r, x + w - 14.0, y + 24.0, 10.0, false, col(C_WHITE, 0.9));
     }
 }
 
 fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
+    // Layout mirrors plasmoid InsightsView.qml exactly: a single column
+    // (x=20, w=348, spacing 18, top margin 20) inside a scroll viewport.
+    // Total content height 1142px (see INS_CONTENT_H) vs a 538px viewport,
+    // so the column scrolls (offset in p.scroll, applied by the caller
+    // compositing in draw_widget).
     let all_time = p.insights_mode == 1;
     let s = compute_insights(p.marks, p.display_y, p.display_m0, p.today, all_time);
+    let x0 = 20.0f32;
+    let w = LOGICAL_W - 20.0 - 12.0; // 348, QML scroller margins L20/R12
+    let mut y = 20.0 - p.scroll.clamp(0.0, INS_MAX_SCROLL);
 
-    // header + mode toggle
-    ctx.text("Insights", PAD, 44.0, 26.0, true, col(C_WHITE, 1.0));
-    let tw = 186.0;
-    let tx = LOGICAL_W - PAD - tw;
-    let ty = 16.0;
-    ctx.glass(tx, ty, tw, 34.0, 12.0, 0.2);
-    let seg_w = (tw - 6.0) / 2.0;
+    // ---- header: title left, segmented toggle top-right (150x32) ----
+    ctx.text("Insights", x0, y + 25.0, 28.0, true, col(C_WHITE, 1.0));
+    let tw = 150.0;
+    let tx = x0 + w - tw;
+    let ty = y;
+    ctx.glass(tx, ty, tw, 32.0, 10.0, 0.20);
+    let knob_x = tx + if p.insights_mode == 0 { 3.0 } else { 77.0 };
+    let shadow = ctx.rr_path(knob_x, ty + 4.0, 68.0, 26.0, 9.0);
+    ctx.fill(&shadow, col((0, 0, 0), 0.15));
+    let knob = ctx.rr_path(knob_x, ty + 3.0, 68.0, 26.0, 9.0);
+    ctx.fill(&knob, col(C_WHITE, 0.92));
+    ctx.stroke(&knob, col(C_WHITE, 0.5), 1.0);
     for (i, label) in ["This month", "All time"].iter().enumerate() {
-        let sx = tx + 3.0 + i as f32 * seg_w;
         let on = (i as u8) == p.insights_mode;
-        if on {
-            // iOS segmented control: raised white pill on a translucent track.
-            let shadow = ctx.rr_path(sx, ty + 4.0, seg_w, 29.0, 9.0);
-            ctx.fill(&shadow, col((0, 0, 0), 0.30));
-            let path = ctx.rr_path(sx, ty + 2.5, seg_w, 29.0, 9.0);
-            ctx.fill(&path, col(C_WHITE, 0.95));
-        }
+        let cx = tx + 3.0 + i as f32 * 72.0 + 36.0;
         ctx.text_cx(
             label,
-            sx + seg_w / 2.0,
-            ty + 21.5,
-            11.5,
+            cx,
+            ty + 20.5,
+            11.0,
             on,
             if on {
                 col((28, 28, 30), 1.0)
             } else {
-                col(C_MUTED, 0.9)
+                col(C_WHITE, 0.9)
             },
         );
-        ctx.hit(sx, ty + 2.5, seg_w, 29.0, Action::InsightsMode(i as u8));
+        ctx.hit(tx + 3.0 + i as f32 * 72.0, ty + 3.0, 72.0, 26.0, Action::InsightsMode(i as u8));
     }
+    y += 32.0 + 18.0;
 
-    let mut y = 62.0;
-    // ---- donut + legend ----
-    let donut_h = 100.0;
-    ctx.glass(PAD, y, CONTENT_W, donut_h, 22.0, 0.22);
-    let ccx = PAD + 62.0;
-    let ccy = y + donut_h / 2.0;
-    let rad = 40.0;
-    ctx.stroke_circle(ccx, ccy, rad, col(C_WHITE, 0.15), 13.0);
-    let reveal = p.anim.view_progress(1000, p.now);
-    if s.total > 0 {
-        let mut ang = -90.0f32;
-        for (count, rgb) in [(s.clean, C_MINT), (s.edge, C_AMBER), (s.relapse, C_CORAL)] {
-            if count == 0 {
-                continue;
+    // ---- 1. hero donut: LARGE, CENTERED in a 186px section (168 canvas) ----
+    {
+        let cx = x0 + w / 2.0;
+        let cy = y + 93.0;
+        let r = 72.0; // 168/2 - 12
+        ctx.stroke_circle(cx, cy, r, col(C_WHITE, 0.12), 14.0);
+        let reveal = p.anim.view_progress(1000, p.now);
+        if s.total > 0 {
+            let gap_deg = 0.045f32.to_degrees();
+            let mut start = -90.0f32;
+            for (count, rgb) in [(s.clean, C_MINT), (s.edge, C_AMBER), (s.relapse, C_CORAL)] {
+                if count == 0 {
+                    continue;
+                }
+                let frac = count as f32 / s.total as f32;
+                let sweep = frac * 360.0 * reveal;
+                if sweep > gap_deg {
+                    ctx.stroke_arc(cx, cy, r, start + gap_deg / 2.0, sweep - gap_deg, col(rgb, 1.0), 14.0);
+                }
+                start += frac * 360.0;
             }
-            let sweep = (count as f32 / s.total as f32) * 360.0 * reveal;
-            let gap = if sweep > 4.0 { 2.0 } else { 0.0 };
-            ctx.stroke_arc(
-                ccx,
-                ccy,
-                rad,
-                ang + gap / 2.0,
-                (sweep - gap).max(0.0),
-                col(rgb, 1.0),
-                13.0,
+        }
+        ctx.text_cx(&format!("{}%", s.pct), cx, cy + 8.0, 36.0, true, col(C_WHITE, 1.0));
+        ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, true, col(C_WHITE, 0.9));
+    }
+    y += 186.0 + 18.0;
+
+    // ---- 2. weekly balance: full-width radar card (252px) ----
+    {
+        let card_h = 252.0;
+        ctx.glass(x0, y, w, card_h, 20.0, 0.20);
+        ins_card_title(ctx, x0, y, w, "Weekly balance", None);
+        // legend right: dot + label for clean/edge/relapse
+        let legend: [((u8, u8, u8), &str); 3] =
+            [(C_MINT, "Clean"), (C_AMBER, "Edge"), (C_CORAL, "Relapse")];
+        let mut lx_right = x0 + w - 14.0;
+        for (rgb, label) in legend.iter().rev() {
+            let lw = ctx.text_w(label, 10.0, true);
+            let item_w = 6.0 + 4.0 + lw;
+            lx_right -= item_w;
+            ctx.fill_circle(lx_right + 3.0, y + 20.0, 3.0, col(*rgb, 1.0));
+            ctx.text(label, lx_right + 10.0, y + 24.0, 10.0, true, col(C_WHITE, 1.0));
+            lx_right -= 8.0;
+        }
+        // radar canvas: card inner area below the title row
+        let can_top = y + 14.0 + 16.0 + 2.0;
+        let can_bot = y + card_h - 14.0;
+        let (cx, cy) = (x0 + w / 2.0, (can_top + can_bot) / 2.0);
+        let r = ((w - 28.0).min(can_bot - can_top) / 2.0 - 24.0).max(8.0);
+        let grow = p.anim.view_progress(1100, p.now);
+        // web rings
+        for (ri, f) in [0.25f32, 0.5, 0.75, 1.0].iter().enumerate() {
+            let pts: Vec<(f32, f32)> = (0..7)
+                .map(|i| {
+                    let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
+                    (cx + r * f * a.cos(), cy + r * f * a.sin())
+                })
+                .collect();
+            let path = ctx.poly_path(&pts, true);
+            let alpha = if ri == 3 { 0.20 } else { 0.12 };
+            ctx.stroke(&path, col(C_WHITE, alpha), 1.0);
+        }
+        // spokes
+        for i in 0..7 {
+            let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
+            ctx.line(cx, cy, cx + r * a.cos(), cy + r * a.sin(), col(C_WHITE, 0.15), 1.0);
+        }
+        // shared scale across all three series (QML radarMax = max of all)
+        let max_v = s.radar_max.max(s.relapse_max).max(1) as f32;
+        let draw_poly = |ctx: &mut Ctx, vals: &[u32; 7], stroke_rgb: (u8, u8, u8), fill: (u8, u8, u8), fill_a: f32| {
+            let pts: Vec<(f32, f32)> = (0..7)
+                .map(|i| {
+                    let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
+                    let v = ((vals[i] as f32 / max_v) * grow).min(1.0);
+                    (cx + r * v * a.cos(), cy + r * v * a.sin())
+                })
+                .collect();
+            let path = ctx.poly_path(&pts, true);
+            ctx.fill(&path, col(fill, fill_a));
+            ctx.stroke(&path, col(stroke_rgb, 1.0), 1.5);
+        };
+        // QML draw order: relapse, edge, clean (clean on top)
+        draw_poly(ctx, &s.radar_relapse, C_CORAL, (255, 59, 59), 0.18);
+        draw_poly(ctx, &s.radar_edge, C_AMBER, (255, 158, 10), 0.14);
+        draw_poly(ctx, &s.radar_clean, C_MINT, (51, 199, 89), 0.22);
+        // weekday initials at r+14
+        for i in 0..7 {
+            let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
+            ctx.text_cx(
+                WEEKDAY_LETTERS[i],
+                cx + (r + 14.0) * a.cos(),
+                cy + (r + 14.0) * a.sin() + 4.0,
+                11.0,
+                true,
+                col(C_WHITE, 0.95),
             );
-            ang += (count as f32 / s.total as f32) * 360.0 * reveal;
         }
     }
-    ctx.text_cx(
-        &format!("{}%", s.pct),
-        ccx,
-        ccy + 3.0,
-        21.0,
-        true,
-        col(C_WHITE, 1.0),
-    );
-    ctx.text_cx("clean", ccx, ccy + 17.0, 9.0, false, col(C_MUTED, 0.85));
-    // legend
-    let lx = PAD + 122.0;
-    let rows: [((u8, u8, u8), &str, u32); 3] = [
-        (C_MINT, "Clean", s.clean),
-        (C_AMBER, "Edge", s.edge),
-        (C_CORAL, "Relapse", s.relapse),
-    ];
-    for (i, (rgb, label, count)) in rows.iter().enumerate() {
-        let ry = y + 22.0 + i as f32 * 26.0;
-        ctx.fill_circle(lx + 6.0, ry + 5.0, 5.0, col(*rgb, 1.0));
-        ctx.text(label, lx + 20.0, ry + 10.0, 12.0, false, col(C_WHITE, 0.95));
-        ctx.text_right(
-            &count.to_string(),
-            LOGICAL_W - PAD - 14.0,
-            ry + 10.0,
-            13.0,
-            true,
-            col(C_WHITE, 1.0),
-        );
-    }
-    ctx.text(
-        &format!("{} logged", s.total),
-        lx + 20.0,
-        y + donut_h - 9.0,
-        10.0,
-        false,
-        col(C_MUTED, 0.8),
-    );
-    y += donut_h + 10.0;
+    y += 252.0 + 18.0;
 
-    // ---- weekly balance + radar ----
-    let row2_h = 116.0;
-    let pw = (CONTENT_W - 10.0) / 2.0;
-    // left: weekly balance
-    ctx.glass(PAD, y, pw, row2_h, 20.0, 0.2);
-    ctx.text(
-        "Weekly balance",
-        PAD + 12.0,
-        y + 20.0,
-        13.0,
-        true,
-        col(C_WHITE, 0.92),
-    );
-    let bars_reveal = p.anim.view_progress(820, p.now);
-    let bar_w_max = pw - 12.0 - 16.0 - 10.0;
-    for i in 0..7 {
-        let ry = y + 29.0 + i as f32 * 11.8;
+    // ---- 3. relapse risk: weekday rows with horizontal red bars (184px) ----
+    {
+        let card_h = 184.0;
+        ctx.glass(x0, y, w, card_h, 20.0, 0.20);
+        let right = if all_time { "All time" } else { &s.heat_label };
+        ins_card_title(ctx, x0, y, w, "Relapse risk", Some(right));
+        let grow = p.anim.view_progress(820, p.now);
+        let rows_top = y + 14.0 + 16.0 + 8.0;
+        let rows_bot = y + card_h - 14.0;
+        let pitch = (rows_bot - rows_top) / 7.0;
+        let bar_x = x0 + 14.0 + 26.0 + 10.0;
+        let bar_w = (x0 + w - 14.0 - 14.0) - bar_x;
+        let day_names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        for i in 0..7 {
+            let cy = rows_top + pitch * i as f32 + pitch / 2.0;
+            ctx.text(day_names[i], x0 + 14.0, cy + 3.5, 10.0, true, col(C_WHITE, 0.9));
+            ctx.fill_rr(bar_x, cy - 3.0, bar_w, 6.0, 3.0, col(C_WHITE, 0.10));
+            let frac = s.radar_relapse[i] as f32 / s.relapse_max.max(1) as f32;
+            let fw = bar_w * frac * grow;
+            if fw > 1.0 {
+                ctx.fill_rr(bar_x, cy - 3.0, fw, 6.0, 3.0, col(C_CORAL, 1.0));
+            }
+            ctx.text_right(
+                &s.radar_relapse[i].to_string(),
+                x0 + w - 14.0,
+                cy + 3.5,
+                10.0,
+                false,
+                col(C_WHITE, 1.0),
+            );
+        }
+    }
+    y += 184.0 + 18.0;
+
+    // ---- 4. streak momentum: green polyline + gradient fill (132px) ----
+    {
+        let card_h = 132.0;
+        ctx.glass(x0, y, w, card_h, 20.0, 0.20);
+        let right = if all_time { "Last 32 days" } else { &s.heat_label };
+        ins_card_title(ctx, x0, y, w, "Streak momentum", Some(right));
+        let plot_x0 = x0 + 14.0;
+        let plot_x1 = x0 + w - 14.0;
+        let plot_top = y + 14.0 + 16.0;
+        let plot_bot = y + card_h - 14.0;
+        let mid = (plot_top + plot_bot) / 2.0;
+        // dashed zero baseline (4px dash, 5px gap)
+        let mut gx = plot_x0;
+        while gx < plot_x1 {
+            ctx.line(gx, mid, (gx + 4.0).min(plot_x1), mid, col(C_WHITE, 0.12), 1.0);
+            gx += 9.0;
+        }
+        let n = s.momentum.len();
+        if n >= 2 {
+            let reveal = p.anim.view_progress(1050, p.now);
+            let shown = ((reveal * n as f32).ceil() as usize).clamp(1, n);
+            if shown < 2 {
+                // nothing to draw yet at reveal≈0 (avoids 1-point paths)
+            } else {
+            let pt = |i: usize| -> (f32, f32) {
+                let fx = plot_x0 + (plot_x1 - plot_x0) * (i as f32 / (n - 1) as f32);
+                let fy = mid - s.momentum[i] as f32 * (plot_bot - plot_top) * 0.34;
+                (fx, fy)
+            };
+            // gradient area fill under the line
+            let mut fill_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
+            fill_pts.push((pt(shown - 1).0, plot_bot));
+            fill_pts.push((pt(0).0, plot_bot));
+            let fill_path = ctx.poly_path(&fill_pts, true);
+            ctx.fill_grad_v(
+                &fill_path,
+                plot_x0,
+                plot_top,
+                plot_bot - plot_top,
+                &[(0.0, col(C_MINT, 0.28)), (1.0, col(C_MINT, 0.0))],
+            );
+            // polyline + dots
+            let line_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
+            let line_path = ctx.poly_path(&line_pts, false);
+            ctx.stroke(&line_path, col(C_MINT, 1.0), 2.5);
+            for &(fx, fy) in &line_pts {
+                ctx.fill_circle(fx, fy, 2.0, col(C_MINT, 1.0));
+            }
+            }
+        }
+    }
+    y += 132.0 + 18.0;
+
+    // ---- 5. consistency map: 16-column heat grid (108px) ----
+    {
+        let card_h = 108.0;
+        ctx.glass(x0, y, w, card_h, 20.0, 0.20);
+        ins_card_title(ctx, x0, y, w, "Consistency map", Some(&s.heat_label));
+        let gx0 = x0 + 14.0;
+        let gy0 = y + 14.0 + 16.0 + 8.0;
+        let cols = 16.0f32;
+        let cell = ((w - 28.0 - 15.0 * 4.0) / cols).max(8.0);
+        for (i, cell_data) in s.heat.iter().enumerate() {
+            let cx0 = gx0 + (i % 16) as f32 * (cell + 4.0);
+            let cy0 = gy0 + (i / 16) as f32 * (cell + 4.0);
+            let (fill, border_a) = if cell_data.state.is_empty() {
+                (col(C_WHITE, 0.12), 0.10)
+            } else {
+                (col(crystal_rgb(cell_data.state), 1.0), 0.18)
+            };
+            ctx.fill_rr(cx0, cy0, cell, cell, 5.0, fill);
+            ctx.stroke_rr(cx0, cy0, cell, cell, 5.0, col(C_WHITE, border_a), 1.0);
+        }
+    }
+    y += 108.0 + 18.0;
+
+    // ---- 6. best run / vulnerability mini-cards (92px) ----
+    {
+        let card_h = 92.0;
+        let card_w = (w - 10.0) / 2.0;
+        let sub = if all_time { "all time" } else { "this month" };
+        // best run
+        ctx.glass(x0, y, card_w, card_h, 20.0, 0.20);
+        ctx.text("Best run", x0 + 14.0, y + 26.0, 12.0, true, col(C_GREEN_BRIGHT, 1.0));
+        ctx.text(&s.best.to_string(), x0 + 14.0, y + 58.0, 26.0, true, col(C_WHITE, 1.0));
+        ctx.text(sub, x0 + 14.0, y + 76.0, 11.0, false, col(C_WHITE, 0.9));
+        // vulnerability
+        let vx = x0 + card_w + 10.0;
+        ctx.glass(vx, y, card_w, card_h, 20.0, 0.20);
+        ctx.text("Vulnerability", vx + 14.0, y + 26.0, 12.0, true, col(C_CORAL, 1.0));
+        let vsize = if s.vulnerable.len() > 8 { 16.0 } else { 20.0 };
+        ctx.text(&s.vulnerable, vx + 14.0, y + 56.0, vsize, true, col(C_WHITE, 1.0));
         ctx.text(
-            WEEKDAY_LETTERS[i],
-            PAD + 12.0,
-            ry + 8.0,
-            9.5,
+            &format!("Highest risk \u{00B7} {sub}"),
+            vx + 14.0,
+            y + 76.0,
+            11.0,
             false,
-            col(C_MUTED, 0.9),
-        );
-        let bx = PAD + 12.0 + 14.0;
-        ctx.fill_rr(bx, ry + 0.8, bar_w_max, 4.2, 2.1, col(C_WHITE, 0.12));
-        ctx.fill_rr(bx, ry + 5.6, bar_w_max, 4.2, 2.1, col(C_WHITE, 0.12));
-        let cw = (s.radar_clean[i] as f32 / s.radar_max as f32) * bar_w_max * bars_reveal;
-        let rw = (s.radar_relapse[i] as f32 / s.radar_max as f32) * bar_w_max * bars_reveal;
-        if cw > 1.0 {
-            ctx.fill_rr(bx, ry + 0.8, cw, 4.2, 2.1, col(C_MINT, 1.0));
-        }
-        if rw > 1.0 {
-            ctx.fill_rr(bx, ry + 5.6, rw, 4.2, 2.1, col(C_CORAL, 1.0));
-        }
-    }
-    // right: relapse-risk radar
-    let rx = PAD + pw + 10.0;
-    ctx.glass(rx, y, pw, row2_h, 20.0, 0.2);
-    ctx.text(
-        "Relapse risk",
-        rx + 12.0,
-        y + 20.0,
-        13.0,
-        true,
-        col(C_WHITE, 0.92),
-    );
-    ctx.text_right(
-        if all_time { "All time" } else { &s.heat_label },
-        rx + pw - 12.0,
-        y + 20.0,
-        9.0,
-        false,
-        col(C_MUTED, 0.75),
-    );
-    let rcx = rx + pw / 2.0;
-    let rcy = y + 69.0;
-    let rr_max = 33.0f32;
-    let grow = p.anim.view_progress(1100, p.now);
-    for f in [0.33f32, 0.66, 1.0] {
-        let pts: Vec<(f32, f32)> = (0..7)
-            .map(|i| {
-                let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
-                (rcx + rr_max * f * a.cos(), rcy + rr_max * f * a.sin())
-            })
-            .collect();
-        let path = ctx.poly_path(&pts, true);
-        ctx.stroke(&path, col(C_WHITE, 0.15), 1.0);
-    }
-    let radar_pts = |vals: &[u32; 7]| -> Vec<(f32, f32)> {
-        (0..7)
-            .map(|i| {
-                let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
-                let v = (vals[i] as f32 / s.relapse_max.max(1) as f32) * grow;
-                (rcx + rr_max * v * a.cos(), rcy + rr_max * v * a.sin())
-            })
-            .collect()
-    };
-    let clean_pts = radar_pts(&s.radar_clean);
-    let path = ctx.poly_path(&clean_pts, true);
-    ctx.fill(&path, col(C_MINT, 0.20));
-    ctx.stroke(&path, col(C_MINT, 0.8), 1.25);
-    let rel_pts = radar_pts(&s.radar_relapse);
-    let path = ctx.poly_path(&rel_pts, true);
-    ctx.fill(&path, col(C_CORAL, 0.28));
-    ctx.stroke(&path, col(C_CORAL, 0.95), 1.5);
-    for i in 0..7 {
-        let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
-        let lx2 = rcx + (rr_max + 9.0) * a.cos();
-        let ly2 = rcy + (rr_max + 9.0) * a.sin();
-        ctx.text_cx(
-            WEEKDAY_LETTERS[i],
-            lx2,
-            ly2 + 3.5,
-            9.0,
-            false,
-            col(C_MUTED, 0.85),
+            col(C_WHITE, 0.9),
         );
     }
-    y += row2_h + 10.0;
-
-    // ---- streak momentum ----
-    let mom_h = 64.0;
-    ctx.glass(PAD, y, CONTENT_W, mom_h, 20.0, 0.2);
-    section_title(
-        ctx,
-        PAD + 14.0,
-        y + 6.0,
-        "Streak momentum",
-        Some(if all_time {
-            "Last 32 days"
-        } else {
-            &s.heat_label
-        }),
-    );
-    let plot_x0 = PAD + 14.0;
-    let plot_x1 = LOGICAL_W - PAD - 14.0;
-    let plot_top = y + 26.0;
-    let plot_bot = y + mom_h - 8.0;
-    let mid = (plot_top + plot_bot) / 2.0;
-    ctx.line(plot_x0, mid, plot_x1, mid, col(C_WHITE, 0.14), 1.0);
-    let n = s.momentum.len().max(1);
-    let shown = ((p.anim.view_progress(1050, p.now) * n as f32).ceil() as usize).clamp(1, n);
-    let mut prev: Option<(f32, f32)> = None;
-    for i in 0..shown.min(s.momentum.len()) {
-        let fx = plot_x0 + (plot_x1 - plot_x0) * (i as f32 / (n - 1).max(1) as f32);
-        let fy = mid - s.momentum[i] as f32 * (plot_bot - plot_top) / 2.0;
-        if let Some((px, py)) = prev {
-            ctx.line(px, py, fx, fy, col(C_WHITE, 0.55), 1.5);
-        }
-        let c = match s.momentum[i] {
-            1 => col(C_MINT, 1.0),
-            -1 => col(C_CORAL, 1.0),
-            _ => col(C_MUTED, 0.5),
-        };
-        ctx.fill_circle(fx, fy, 2.6, c);
-        prev = Some((fx, fy));
-    }
-    y += mom_h + 10.0;
-
-    // ---- consistency map ----
-    let heat_h = 92.0;
-    ctx.glass(PAD, y, CONTENT_W, heat_h, 20.0, 0.2);
-    section_title(
-        ctx,
-        PAD + 14.0,
-        y + 6.0,
-        "Consistency map",
-        Some(&s.heat_label),
-    );
-    let cols = if all_time { 8usize } else { 7usize };
-    let rows = s.heat.len().div_ceil(cols).max(1);
-    let gap = 3.0;
-    let cw = (CONTENT_W - 28.0 - gap * (cols as f32 - 1.0)) / cols as f32;
-    // Fit all rows inside the panel (below the title, above the bottom edge).
-    let avail_h = heat_h - 26.0 - 8.0;
-    let ch = ((avail_h - gap * (rows as f32 - 1.0)) / rows as f32).clamp(6.0, 13.0);
-    let hy = y + 26.0;
-    for (i, cell) in s.heat.iter().enumerate() {
-        let cx0 = PAD + 14.0 + (i % cols) as f32 * (cw + gap);
-        let cy0 = hy + (i / cols) as f32 * (ch + gap);
-        let fill = if cell.state.is_empty() {
-            col(C_WHITE, 0.07)
-        } else {
-            col(crystal_rgb(cell.state), 0.85)
-        };
-        ctx.fill_rr(cx0, cy0, cw, ch, 3.5, fill);
-    }
-    y += heat_h + 10.0;
-
-    // ---- best run / vulnerability cards ----
-    let card_w = (CONTENT_W - 8.0) / 2.0;
-    let card_h = 64.0;
-    let sub_mode = if all_time { "all time" } else { "this month" };
-    // best run / vulnerability — stacked label → value → caption, left-aligned.
-    // The caption sits under the value (never beside it), so no value length
-    // can ever collide with it.
-    ctx.glass(PAD, y, card_w, card_h, 18.0, 0.22);
-    ctx.text(
-        "Best run",
-        PAD + 14.0,
-        y + 19.0,
-        12.0,
-        true,
-        col(C_MINT, 1.0),
-    );
-    ctx.text(
-        &format!("{} days", s.best),
-        PAD + 14.0,
-        y + 42.0,
-        20.0,
-        true,
-        col(C_WHITE, 1.0),
-    );
-    ctx.text(
-        sub_mode,
-        PAD + 14.0,
-        y + 56.0,
-        10.0,
-        false,
-        col(C_MUTED, 0.7),
-    );
-    // vulnerability
-    let vx = PAD + card_w + 8.0;
-    ctx.glass(vx, y, card_w, card_h, 18.0, 0.22);
-    ctx.text(
-        "Vulnerability",
-        vx + 14.0,
-        y + 19.0,
-        12.0,
-        true,
-        col(C_CORAL, 1.0),
-    );
-    let vsize = if s.vulnerable.len() > 6 { 17.0 } else { 20.0 };
-    ctx.text(
-        &s.vulnerable,
-        vx + 14.0,
-        y + 42.0,
-        vsize,
-        true,
-        col(C_WHITE, 1.0),
-    );
-    ctx.text(
-        "Highest risk",
-        vx + 14.0,
-        y + 56.0,
-        10.0,
-        false,
-        col(C_MUTED, 0.7),
-    );
+    let _ = y; // trailing 20px spacer lives in y_next (content height accounting above)
 }
 
 fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
@@ -1532,18 +1558,27 @@ fn draw_tab_icon(ctx: &mut Ctx, i: usize, x: f32, cy: f32, c: Color) {
             }
         }
         _ => {
-            // star
-            let cx = x + 8.0;
-            let r_out = 8.0;
-            let r_in = 3.4;
-            let mut pts = Vec::new();
-            for k in 0..10 {
-                let a = (-90.0 + k as f32 * 36.0).to_radians();
-                let r = if k % 2 == 0 { r_out } else { r_in };
-                pts.push((cx + r * a.cos(), cy + r * a.sin()));
-            }
-            let path = ctx.poly_path(&pts, true);
-            ctx.fill(&path, c);
+            // trophy: handle arcs (drawn first so the cup covers their
+            // inner ends), cup trapezoid, stem and base — all paths.
+            // left handle: arc bulging left; right handle: bulging right.
+            ctx.stroke_arc(x + 2.4, cy - 3.5, 2.7, 90.0, 180.0, c, 1.6);
+            ctx.stroke_arc(x + 13.6, cy - 3.5, 2.7, -90.0, 180.0, c, 1.6);
+            // cup: trapezoid wider at the top
+            let cup = ctx.poly_path(
+                &[
+                    (x + 2.0, cy - 7.0),
+                    (x + 14.0, cy - 7.0),
+                    (x + 12.4, cy + 2.0),
+                    (x + 3.6, cy + 2.0),
+                ],
+                true,
+            );
+            ctx.fill(&cup, c);
+            // rim highlight line across the cup top (subtle, same hue)
+            ctx.line(x + 2.0, cy - 7.0, x + 14.0, cy - 7.0, c, 1.2);
+            // stem + base
+            ctx.fill_rr(x + 7.0, cy + 2.0, 2.0, 3.4, 0.7, c);
+            ctx.fill_rr(x + 4.4, cy + 5.4, 7.2, 1.8, 0.9, c);
         }
     }
 }
