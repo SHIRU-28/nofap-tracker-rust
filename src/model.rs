@@ -609,10 +609,10 @@ mod tests {
         let m = marks_from_json(
             &serde_json::json!({"2024-0": {"1": "ok", "2": "bad", "3": "warn", "4": "junk"}}),
         );
-        assert_eq!(get_state(&m, 2026, 6, 1), "clean");
-        assert_eq!(get_state(&m, 2026, 6, 2), "relapse");
-        assert_eq!(get_state(&m, 2026, 6, 3), "edge");
-        assert_eq!(get_state(&m, 2026, 6, 4), "");
+        assert_eq!(get_state(&m, 2024, 0, 1), "clean");
+        assert_eq!(get_state(&m, 2024, 0, 2), "relapse");
+        assert_eq!(get_state(&m, 2024, 0, 3), "edge");
+        assert_eq!(get_state(&m, 2024, 0, 4), "");
     }
 
     #[test]
