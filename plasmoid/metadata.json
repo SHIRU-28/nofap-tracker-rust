@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "",
+                "Name": "SHIRU-28"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "NoFap journey tracker with calendar — Liquid Glass redesign. Click days to cycle clean / edge / relapse, with insights and milestones.",
+        "Icon": "view-calendar",
+        "Id": "com.shiru.nofap",
+        "License": "GPL-2.0-or-later",
+        "Name": "NoFap Tracker",
+        "Version": "2.0",
+        "Website": "https://github.com/SHIRU-28/nofap-tracker-rust"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

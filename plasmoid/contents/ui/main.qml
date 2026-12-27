@@ -1,0 +1,476 @@
+import QtQuick
+import QtQuick.Layouts
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.components as PC
+import org.kde.kirigami as Kirigami
+import Qt.labs.settings 1.0
+
+PlasmoidItem {
+    id: root
+
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground | PlasmaCore.Types.ConfigurableBackground
+    toolTipMainText: "NoFap Tracker"
+    toolTipSubText: "Current streak: " + currentStreakValue + (currentStreakValue === 1 ? " day" : " days")
+
+    // ---------- palette (Liquid Glass light material, Apple system colors) ----------
+    readonly property color cBg: "#ffffff"
+    readonly property color cInk: "#1c1c1e"
+    readonly property color cMut: Qt.rgba(60 / 255, 62 / 255, 67 / 255, 0.72)
+    readonly property color cLine: Qt.rgba(0, 0, 0, 0.10)
+    readonly property color cMint: "#34c759"
+    readonly property color cMint2: "#32d74b"
+    readonly property color cCoral: "#ff3b30"
+    readonly property color cAmber: "#ff9500"
+    readonly property int goalDays: Math.max(1, Plasmoid.configuration.goalDays || 30)
+
+    // ---------- state ----------
+    property var marks: ({})
+    property int displayYear: new Date().getFullYear()
+    property int displayMonth: new Date().getMonth()
+    property int todayDay: new Date().getDate()
+    property int todayMonth: new Date().getMonth()
+    property int todayYear: new Date().getFullYear()
+    property bool clearMode: false
+
+    property int tab: 0
+    property int insightsMode: 0 // 0 = this month, 1 = all time
+    property int navTick: 0
+    property int navDir: 0
+
+    property int currentStreakValue: 0
+    property int bestStreakValue: 0
+    property int monthCleanValue: 0
+    property int totalClean: 0
+    property int totalLogged: 0
+    property var cleanByDay: [0, 0, 0, 0, 0, 0, 0]
+    property var relapseByDay: [0, 0, 0, 0, 0, 0, 0]
+
+    property Item fxLayer: null
+
+    readonly property var monthNames: ["January","February","March","April","May","June","July","August","September","October","November","December"]
+    readonly property var dayNames: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
+    readonly property var shortDays: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
+
+    // Cycle: empty -> clean -> edge -> relapse -> empty
+    readonly property var states: ["", "clean", "edge", "relapse"]
+    readonly property var stateMarks: ({ "": "", "clean": "\u2713", "edge": "\u2212", "relapse": "\u2717" })
+
+    Settings {
+        id: settings
+        category: "NoFapTracker"
+        property string marksJson: "{}"
+        property bool savedClearMode: false
+        property int savedInsightsMode: 0
+    }
+
+    onInsightsModeChanged: if (settings) settings.savedInsightsMode = insightsMode
+
+    Component.onCompleted: {
+        var parsed = {}
+        try { parsed = JSON.parse(settings.marksJson) } catch (e) { parsed = {} }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {}
+
+        var newMarks = {}, migrated = false
+        for (var mk in parsed) {
+            var month = parsed[mk]
+            if (!month || typeof month !== "object" || Array.isArray(month)) { migrated = true; continue }
+            newMarks[mk] = {}
+            for (var dk in month) {
+                var neu = normalizeState(month[dk])
+                newMarks[mk][dk] = neu
+                if (neu !== month[dk]) migrated = true
+            }
+        }
+        marks = newMarks
+        clearMode = settings.savedClearMode || false
+        insightsMode = settings.savedInsightsMode === 1 ? 1 : 0
+        if (migrated) save()
+        recalc()
+    }
+
+    onExpandedChanged: { if (root.expanded) recalc() }
+
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: {
+            var now = new Date()
+            if (now.getDate() !== todayDay || now.getMonth() !== todayMonth || now.getFullYear() !== todayYear) {
+                todayDay = now.getDate(); todayMonth = now.getMonth(); todayYear = now.getFullYear()
+                if (displayMonth !== todayMonth || displayYear !== todayYear) {
+                    displayMonth = todayMonth; displayYear = todayYear; navTick++
+                }
+                recalc()
+            }
+        }
+    }
+
+    // ---------- data helpers ----------
+    function normalizeState(st) {
+        if (st === "ok") return "clean"
+        if (st === "warn") return "edge"
+        if (st === "bad") return "relapse"
+        return st
+    }
+    function save() {
+        settings.marksJson = JSON.stringify(marks)
+        settings.savedClearMode = clearMode
+        settings.savedInsightsMode = insightsMode
+    }
+    function dim(y, m) { return new Date(y, m + 1, 0).getDate() }
+    function fd(y, m) { return new Date(y, m, 1).getDay() }
+    function mKey(y, m) { return y + "-" + m }
+    function getState(y, m, d) {
+        var mk = mKey(y, m)
+        if (!marks[mk]) return ""
+        var val = marks[mk][d]
+        return normalizeState((val !== undefined && val !== null) ? val : "")
+    }
+    function setState(y, m, d, st) {
+        var mk = mKey(y, m), newMarks = {}
+        for (var monthKey in marks) {
+            newMarks[monthKey] = {}
+            for (var dayKey in marks[monthKey]) newMarks[monthKey][dayKey] = marks[monthKey][dayKey]
+        }
+        if (st === "") {
+            if (newMarks[mk] && newMarks[mk][d] !== undefined) {
+                delete newMarks[mk][d]
+                var hasDays = false
+                for (var tk in newMarks[mk]) { hasDays = true; break }
+                if (!hasDays) delete newMarks[mk]
+            }
+        } else {
+            if (!newMarks[mk]) newMarks[mk] = {}
+            newMarks[mk][d] = st
+        }
+        marks = newMarks
+        save()
+        recalc()
+    }
+    function nextState(cur) { return states[(states.indexOf(cur) + 1) % states.length] }
+
+    function dayClickedAt(item, y, m, d) {
+        var nx = clearMode ? "" : nextState(getState(y, m, d))
+        setState(y, m, d, nx)
+        if (nx !== "") burst(item, stateColor(nx), nx === "clean" ? 12 : 8)
+        return nx
+    }
+    function dayClicked(item, d) {
+        return dayClickedAt(item, displayYear, displayMonth, d)
+    }
+    function toggleClear() { clearMode = !clearMode; save() }
+
+    function changeMonth(delta) {
+        var m = displayMonth + delta, y = displayYear
+        if (m < 0) { m = 11; y-- } else if (m > 11) { m = 0; y++ }
+        navDir = delta; displayYear = y; displayMonth = m
+        navTick++
+        recalc()
+    }
+    function goToday() {
+        navDir = (displayYear * 12 + displayMonth < todayYear * 12 + todayMonth) ? 1 : -1
+        displayYear = todayYear; displayMonth = todayMonth
+        navTick++
+        recalc()
+    }
+
+    function stateColor(st) {
+        if (st === "clean") return cMint
+        if (st === "edge") return cAmber
+        if (st === "relapse") return cCoral
+        return cInk
+    }
+    // Darker variants for text on the light glass tints.
+    function stateTextColor(st) {
+        if (st === "clean") return "#248a3d"
+        if (st === "edge") return "#b25f00"
+        if (st === "relapse") return "#d70015"
+        return cInk
+    }
+    function stateTint(st, a) {
+        if (st === "") return "transparent"
+        var c = stateColor(st)
+        return Qt.rgba(c.r, c.g, c.b, a)
+    }
+
+    function recalc() {
+        var streak = 0, cy = todayYear, cm = todayMonth, cd = todayDay
+        while (true) {
+            var s = getState(cy, cm, cd)
+            if (s === "clean") streak++
+            else if (s === "relapse" || s === "edge") break
+            else if (cd !== todayDay || cm !== todayMonth || cy !== todayYear) break
+            cd--
+            if (cd < 1) { cm--; if (cm < 0) { cm = 11; cy-- } cd = dim(cy, cm) }
+            if (streak > 3650) break
+        }
+
+        var best = 0, run = 0, monthKeys = []
+        for (var mk in marks) {
+            if (!marks[mk] || typeof marks[mk] !== "object") continue
+            var mp = mk.split("-")
+            if (mp.length !== 2) continue
+            var my = parseInt(mp[0]), mm = parseInt(mp[1])
+            if (!isFinite(my) || !isFinite(mm) || mm < 0 || mm > 11) continue
+            monthKeys.push(mk)
+        }
+        monthKeys.sort(function (a, b) {
+            var ap = a.split("-"), bp = b.split("-")
+            if (parseInt(ap[0]) !== parseInt(bp[0])) return parseInt(ap[0]) - parseInt(bp[0])
+            return parseInt(ap[1]) - parseInt(bp[1])
+        })
+        if (monthKeys.length > 0) {
+            var fp = monthKeys[0].split("-"), lp = monthKeys[monthKeys.length - 1].split("-")
+            var y = parseInt(fp[0]), m = parseInt(fp[1]), endY = parseInt(lp[0]), endM = parseInt(lp[1])
+            while (true) {
+                var n = dim(y, m)
+                for (var d = 1; d <= n; d++) {
+                    if (getState(y, m, d) === "clean") { run++; if (run > best) best = run } else run = 0
+                }
+                if (y === endY && m === endM) break
+                m++; if (m > 11) { m = 0; y++ }
+            }
+        }
+
+        var cb = [0,0,0,0,0,0,0], rb = [0,0,0,0,0,0,0], tc = 0, tl = 0
+        for (var k in marks) {
+            if (!marks[k] || typeof marks[k] !== "object") continue
+            var p = k.split("-")
+            if (p.length !== 2) continue
+            var yy = parseInt(p[0]), mm = parseInt(p[1])
+            if (!isFinite(yy) || !isFinite(mm) || mm < 0 || mm > 11) continue
+            for (var dk in marks[k]) {
+                var st2 = normalizeState(marks[k][dk])
+                if (!st2) continue
+                var dn = parseInt(dk)
+                if (!isFinite(dn) || dn < 1 || dn > dim(yy, mm)) continue
+                tl++
+                var wd = new Date(yy, mm, dn).getDay()
+                if (st2 === "clean") { cb[wd]++; tc++ } else if (st2 === "relapse") rb[wd]++
+            }
+        }
+
+        var cleanCount = 0, total = dim(displayYear, displayMonth)
+        for (var q = 1; q <= total; q++) if (getState(displayYear, displayMonth, q) === "clean") cleanCount++
+
+        currentStreakValue = streak
+        bestStreakValue = best
+        monthCleanValue = cleanCount
+        cleanByDay = cb
+        relapseByDay = rb
+        totalClean = tc
+        totalLogged = tl
+    }
+
+    // ---------- particle burst ----------
+    function burst(item, col, n) {
+        if (!fxLayer) return
+        var c = item.mapToItem(fxLayer, item.width / 2, item.height / 2)
+        for (var i = 0; i < n; i++) {
+            var a = Math.PI * 2 * i / n + Math.random() * 0.6
+            var dd = 26 + Math.random() * 32
+            particle.createObject(fxLayer, {
+                x: c.x - 3, y: c.y - 3,
+                endX: c.x - 3 + Math.cos(a) * dd,
+                endY: c.y - 3 + Math.sin(a) * dd,
+                pColor: col
+            })
+        }
+    }
+    Component {
+        id: particle
+        Rectangle {
+            id: p
+            property real endX: 0
+            property real endY: 0
+            property color pColor: "white"
+            width: 6; height: 6; radius: 3; color: pColor
+            ParallelAnimation {
+                running: true
+                NumberAnimation { target: p; property: "x"; to: p.endX; duration: 700; easing.type: Easing.OutCubic }
+                NumberAnimation { target: p; property: "y"; to: p.endY; duration: 700; easing.type: Easing.OutCubic }
+                NumberAnimation { target: p; property: "opacity"; to: 0; duration: 700 }
+                NumberAnimation { target: p; property: "scale"; to: 0.2; duration: 700 }
+                onFinished: p.destroy()
+            }
+        }
+    }
+
+    // ---------- panel icon ----------
+    compactRepresentation: Item {
+        implicitWidth: 26
+        implicitHeight: 26
+        Layout.minimumWidth: 26
+        Layout.minimumHeight: 26
+        Layout.preferredWidth: 26
+        Layout.preferredHeight: 26
+
+        readonly property string todayState: root.getState(root.todayYear, root.todayMonth, root.todayDay)
+
+        PC.Label {
+            anchors.centerIn: parent
+            text: root.stateMarks[parent.todayState] || "\u25CB"
+            font.pointSize: 17
+            font.weight: Font.Medium
+            color: parent.todayState ? root.stateColor(parent.todayState) : Kirigami.Theme.textColor
+        }
+        PC.Label {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 2
+            text: root.currentStreakValue
+            font.pointSize: 8
+            font.weight: Font.Medium
+            color: Kirigami.Theme.textColor
+            opacity: 0.7
+        }
+    }
+
+    // ---------- the widget ----------
+    fullRepresentation: Item {
+        id: full
+        Layout.minimumWidth: 360
+        Layout.minimumHeight: 600
+        Layout.preferredWidth: 380
+        Layout.preferredHeight: 620
+
+        Component.onCompleted: { root.fxLayer = fx; cardIn.restart() }
+
+        // entry: card settles in with a soft spring scale/fade
+        ParallelAnimation {
+            id: cardIn
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 380; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "scale"; from: 0.97; to: 1; duration: 480; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        }
+
+        Item {
+            id: card
+            anchors.fill: parent
+            transformOrigin: Item.Center
+            opacity: 0
+
+            // smoky glass — mostly opaque so the widget reads, still faintly see-through
+            Glass {
+                anchors.fill: parent
+                radius: 26
+                hi: 0.30
+                tint: "transparent"
+                border.color: Qt.rgba(1, 1, 1, 0.65)
+            }
+
+            // ===== content =====
+            Item {
+                id: stage
+                clip: true
+                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: dock.top; bottomMargin: 4 }
+                CalendarView   { app: root; viewIndex: 0; width: stage.width; height: stage.height }
+                InsightsView   { app: root; viewIndex: 1; width: stage.width; height: stage.height }
+                MilestonesView { app: root; viewIndex: 2; width: stage.width; height: stage.height }
+            }
+
+            // floating glass dock
+            Glass {
+                id: dock
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
+                height: 52
+                radius: 24
+                hi: 0.30
+                tint: Qt.rgba(1, 1, 1, 0.30)
+
+                Rectangle {
+                    y: 7
+                    x: pill.x
+                    width: pill.width
+                    height: pill.height
+                    radius: 16
+                    color: Qt.rgba(0, 0, 0, 0.18)
+                }
+
+                Rectangle {
+                    id: pill
+                    y: 5
+                    height: dock.height - 10
+                    width: (dock.width - 10) / 3
+                    radius: 16
+                    x: 5 + root.tab * width
+                    border.width: 1
+                    border.color: Qt.rgba(0, 0, 0, 0.08)
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.62) }
+                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0.42) }
+                    }
+                    Behavior on x { NumberAnimation { duration: 540; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
+                    Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Rectangle {
+                        anchors.fill: parent; anchors.margins: 1; radius: 15
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.42) }
+                            GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0) }
+                        }
+                    }
+                }
+
+                Row {
+                    x: 5; y: 5
+                    Repeater {
+                        model: [
+                            { label: "Calendar",   icon: "view-calendar" },
+                            { label: "Insights",   icon: "office-chart-bar" },
+                            { label: "Milestones", icon: "games-highscores" }
+                        ]
+                        Item {
+                            width: (dock.width - 10) / 3
+                            height: dock.height - 10
+                            readonly property bool on: root.tab === index
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                radius: 14
+                                color: tabMa.containsMouse && !parent.on ? Qt.rgba(0, 0, 0, 0.05) : "transparent"
+                                Behavior on color { ColorAnimation { duration: 180 } }
+                            }
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                scale: tabMa.pressed ? 0.95 : 1
+                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                                Kirigami.Icon {
+                                    width: 16; height: 16
+                                    source: modelData.icon
+                                    fallback: "emblem-ok"
+                                    isMask: true
+                                    color: parent.parent.on ? "#1c1c1e" : root.cMut
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Behavior on color { ColorAnimation { duration: 250 } }
+                                }
+                                Tx {
+                                    text: modelData.label
+                                    font.pixelSize: 12
+                                    font.weight: Font.Normal
+                                    color: parent.parent.on ? "#1c1c1e" : root.cMut
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Behavior on color { ColorAnimation { duration: 250 } }
+                                }
+                            }
+                            MouseArea {
+                                id: tabMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.tab = index
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item { id: fx; anchors.fill: parent; z: 50 }
+        }
+    }
+}
