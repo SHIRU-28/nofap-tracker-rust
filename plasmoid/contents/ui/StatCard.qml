@@ -53,7 +53,9 @@ Glass {
         color: Qt.rgba(1, 1, 1, 0.9)
     }
 
-    // soft breathing outline when this statistic is lit (active streak)
+    // lit outline when this statistic is active (active streak).
+    // Static on purpose: an infinitely pulsing opacity forced a full
+    // scene-graph repaint at 60fps forever — a measurable GPU/CPU cost.
     Rectangle {
         anchors.fill: parent
         radius: sc.radius
@@ -61,13 +63,7 @@ Glass {
         border.width: 1.5
         border.color: Qt.rgba(0.20, 0.78, 0.35, 1.0)
         visible: sc.lit
-        opacity: 0.15
-        SequentialAnimation on opacity {
-            running: sc.lit
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.15; to: 0.55; duration: 1300; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.55; to: 0.15; duration: 1300; easing.type: Easing.InOutSine }
-        }
+        opacity: 0.5
     }
 
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true }
