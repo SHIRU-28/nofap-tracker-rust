@@ -357,7 +357,7 @@ PlasmoidItem {
                 radius: 26
                 hi: 0.38
                 rim: 1.15
-                dim: 0.40
+                dim: 0.47
                 tint: "transparent"
             }
 
@@ -405,7 +405,7 @@ PlasmoidItem {
                 radius: 24
                 hi: 0.38
                 rim: 1.3
-                dim: 0.36
+                dim: 0.42
                 tint: "transparent"
 
                 Rectangle {

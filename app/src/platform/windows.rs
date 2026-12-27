@@ -18,27 +18,29 @@ use std::mem::size_of;
 
 use tiny_skia::Pixmap;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC,
-    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetMonitorInfoW, HBITMAP, HDC, HGDIOBJ,
-    GDI_ERROR, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, RGBQUAD, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW,
+    MonitorFromWindow, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, GDI_ERROR, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
+    MONITOR_DEFAULTTOPRIMARY, RGBQUAD,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_F4, VK_MENU,
+    GetKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_F4, VK_MENU,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
-    DestroyWindow, GetWindowLongPtrW, GetWindowRect, GWLP_USERDATA, HWND_TOPMOST, KillTimer, MSG,
-    PostQuitMessage,
-    RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WM_CREATE, WM_DESTROY,
-    WM_CLOSE, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NCCREATE, WM_SYSKEYDOWN, WM_TIMER,
-    WNDCLASSW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+    GetWindowLongPtrW, GetWindowRect, KillTimer, LoadCursorW, PostQuitMessage, RegisterClassW,
+    SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
+    UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW, IDC_HAND,
+    MSG, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, ULW_ALPHA, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_CLOSE, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// WM_MOUSELEAVE (0x02A3) is not exported as a named constant by the
@@ -203,7 +205,10 @@ impl WinState {
         unsafe {
             let mut rect = RECT::default();
             let _ = GetWindowRect(self.hwnd, &mut rect);
-            let pt_dst = POINT { x: rect.left, y: rect.top };
+            let pt_dst = POINT {
+                x: rect.left,
+                y: rect.top,
+            };
             let size = SIZE { cx: bw, cy: bh };
             let pt_src = POINT { x: 0, y: 0 };
             let blend = BLENDFUNCTION {
@@ -309,6 +314,18 @@ unsafe fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 }
                 let pos = state.logical_pos(lparam);
                 if state.core.on_pointer_move(pos) {
+                    // Pointing hand over interactive elements (QML
+                    // MouseAreas all use PointingHandCursor).
+                    unsafe {
+                        let name = if state.core.hover_in {
+                            IDC_HAND
+                        } else {
+                            IDC_ARROW
+                        };
+                        if let Ok(cur) = LoadCursorW(None, name) {
+                            SetCursor(Some(cur));
+                        }
+                    }
                     state.dirty = true;
                     state.present();
                 }
@@ -317,6 +334,11 @@ unsafe fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
             WM_MOUSELEAVE => {
                 state.tracking_leave = false;
                 if state.core.on_pointer_leave() {
+                    unsafe {
+                        if let Ok(cur) = LoadCursorW(None, IDC_ARROW) {
+                            SetCursor(Some(cur));
+                        }
+                    }
                     state.dirty = true;
                     state.present();
                 }
@@ -443,9 +465,8 @@ pub fn run(opts: &RunOptions) {
         present_fails: 0,
     }));
 
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_inner(state_ptr, opts)
-    }));
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(state_ptr, opts)));
     match result {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {

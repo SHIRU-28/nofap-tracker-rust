@@ -1,8 +1,10 @@
 import QtQuick
+import org.kde.kirigami as Kirigami
 
 Glass {
     id: rb
     property string label: ""
+    property string icon: ""
     property bool active: false
     property color activeColor: "#ff3b30"
     signal clicked()
@@ -20,6 +22,14 @@ Glass {
     Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
     Behavior on border.color { ColorAnimation { duration: 150 } }
 
-    Tx { anchors.centerIn: parent; text: rb.label; font.pixelSize: 17; font.weight: Font.Normal; color: rb.active ? rb.activeColor : "#ffffff" }
+    Kirigami.Icon {
+        anchors.centerIn: parent
+        width: 26; height: 26
+        source: rb.icon
+        isMask: true
+        color: rb.active ? rb.activeColor : "#ffffff"
+        visible: rb.icon !== ""
+    }
+    Tx { anchors.centerIn: parent; text: rb.label; font.pixelSize: 17; font.weight: Font.Normal; color: rb.active ? rb.activeColor : "#ffffff"; visible: rb.icon === "" }
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.clicked() }
 }

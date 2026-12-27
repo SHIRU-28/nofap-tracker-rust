@@ -36,35 +36,63 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$env:APPDATA\nofap-tracker" | Out-Null
           Copy-Item app\smoke-sample-data.json "$env:APPDATA\nofap-tracker\data.json" -Force
 
-      - name: Launch + screenshot (macOS)
+      # Solid-red desktop so transparent widget corners are verifiable
+      # (the default black runner desktop hides opaque-black failures).
+      - name: Red desktop (macOS)
         if: runner.os == 'macOS'
         run: |
-          nohup ./app/target/release/nofap-widget >app-stdout.log 2>app-stderr.log &
-          sleep 8
-          screencapture -x smoke.png || true
-          pkill -x nofap-widget || true
-          ls -lh smoke.png app-stderr.log || true
-          cat app-stderr.log || true
+          python3 - <<'PY'
+          import struct, zlib
+          def chunk(t, d):
+              c = t + d
+              return struct.pack(">I", len(d)) + c + struct.pack(">I", zlib.crc32(c) & 0xffffffff)
+          w = h = 64
+          raw = b"".join(b"\x00" + bytes([220, 20, 60, 255]) * w for _ in range(h))
+          png = (b"\x89PNG\r\n\x1a\n"
+                 + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(raw))
+                 + chunk(b"IEND", b""))
+          open("red.png", "wb").write(png)
+          PY
+          osascript -e "tell application \"Finder\" to set desktop picture to POSIX file \"$PWD/red.png\"" || true
+          sleep 2
 
-      - name: Launch + screenshot (Windows)
+      - name: Launch + screenshot all tabs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for spec in "calendar:" "insights:--tab insights" "milestones:--tab milestones"; do
+            name="${spec%%:*}"; args="${spec#*:}"
+            nohup ./app/target/release/nofap-widget $args >"app-$name-stdout.log" 2>"app-$name-stderr.log" &
+            sleep 6
+            screencapture -x "smoke-$name.png" || true
+            pkill -x nofap-widget || true
+            sleep 1
+          done
+          ls -lh smoke-*.png || true
+          cat app-*-stderr.log || true
+
+      - name: Launch + screenshot all tabs (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $p = Start-Process .\app\target\release\nofap-widget.exe -PassThru
-          Start-Sleep -Seconds 8
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.X, $b.Y, 0, 0, $b.Size)
-          $bmp.Save("$PWD\smoke.png")
-          $g.Dispose(); $bmp.Dispose()
-          Get-ChildItem smoke.png | Select-Object Name, Length
-          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          foreach ($spec in @(@("calendar", @()), @("insights", @("--tab","insights")), @("milestones", @("--tab","milestones")))) {
+            $name = $spec[0]; $extra = $spec[1]
+            $p = Start-Process .\app\target\release\nofap-widget.exe -ArgumentList $extra -PassThru
+            Start-Sleep -Seconds 6
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $b.Size)
+            $bmp.Save("$PWD\smoke-$name.png")
+            $g.Dispose(); $bmp.Dispose()
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem smoke-*.png | Select-Object Name, Length
 
-      - name: Upload smoke screenshot
+      - name: Upload smoke screenshots
         uses: actions/upload-artifact@v4
         with:
           name: smoke-${{ matrix.os }}
-          path: smoke.png
+          path: smoke-*.png
           if-no-files-found: warn

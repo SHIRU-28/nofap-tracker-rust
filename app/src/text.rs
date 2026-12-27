@@ -37,10 +37,11 @@ const BOLD_CANDIDATES: &[&str] = &[
     // Windows
     r"C:\Windows\Fonts\segoeuib.ttf",
     r"C:\Windows\Fonts\arialbd.ttf",
-    // macOS
-    "/System/Library/Fonts/SFNS.ttf",
+    // macOS: SFNS.ttf is the REGULAR face — listing it here made every
+    // "bold" run on macOS render at regular weight. Real bold first.
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/Library/Fonts/Arial Bold.ttf",
+    "/System/Library/Fonts/SFNS.ttf",
     "/Library/Fonts/Arial.ttf",
 ];
 

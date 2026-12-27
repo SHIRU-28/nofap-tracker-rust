@@ -20,8 +20,8 @@
 //! byte, so the crystal transparency shows through.
 
 use std::num::NonZeroU32;
-use std::time::{Duration, Instant};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use raw_window_handle::HasDisplayHandle;
 use softbuffer::{Context, Surface};
@@ -29,9 +29,9 @@ use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::keyboard::{Key, ModifiersState};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::window::{Window, WindowId, WindowLevel};
+use winit::keyboard::{Key, ModifiersState};
+use winit::window::{CursorIcon, Window, WindowId, WindowLevel};
 
 use crate::core::{Core, DrawOutcome, RunOptions};
 use crate::render::{LOGICAL_H, LOGICAL_W};
@@ -177,7 +177,7 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
         event_loop.set_control_flow(ControlFlow::Wait);
 
         let mut attrs = Window::default_attributes()
-            .with_title("nofap-widget")
+            .with_title("NoFap Tracker")
             .with_inner_size(LogicalSize::new(LOGICAL_W, LOGICAL_H))
             .with_transparent(true)
             .with_decorations(false)
@@ -201,17 +201,25 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
             let win_w = (LOGICAL_W as f64 * sf).round() as i32;
             let win_h = (LOGICAL_H as f64 * sf).round() as i32;
             let margin = (10.0 * sf).round() as i32;
+            // macOS menu bar sits over the top of the screen (taller on
+            // notched models); monitor.size() is the full frame, so a
+            // plain 10px top margin tucks the card under the menu bar.
+            // Inset top anchors below it instead.
+            let menu_inset = (30.0 * sf).round() as i32;
             let (x, y) = match self.anchor.as_str() {
                 "bottom-right" => (
                     mpos.x + msize.width as i32 - win_w - margin,
                     mpos.y + msize.height as i32 - win_h - margin,
                 ),
-                "top-left" => (mpos.x + margin, mpos.y + margin),
+                "top-left" => (mpos.x + margin, mpos.y + margin + menu_inset),
                 "bottom-left" => (
                     mpos.x + margin,
                     mpos.y + msize.height as i32 - win_h - margin,
                 ),
-                _ => (mpos.x + msize.width as i32 - win_w - margin, mpos.y + margin),
+                _ => (
+                    mpos.x + msize.width as i32 - win_w - margin,
+                    mpos.y + margin + menu_inset,
+                ),
             };
             attrs = attrs.with_position(PhysicalPosition::new(x, y));
         }
@@ -260,11 +268,19 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor_physical = (position.x, position.y);
                 if self.core.on_pointer_move(self.logical_pos()) {
+                    // Pointing hand over interactive elements (QML
+                    // MouseAreas all use PointingHandCursor).
+                    window.set_cursor(if self.core.hover_in {
+                        CursorIcon::Pointer
+                    } else {
+                        CursorIcon::Default
+                    });
                     self.request_redraw();
                 }
             }
             WindowEvent::CursorLeft { .. } => {
                 if self.core.on_pointer_leave() {
+                    window.set_cursor(CursorIcon::Default);
                     self.request_redraw();
                 }
             }
@@ -295,7 +311,12 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
                 // Linux Axis handler (accum > 0 -> change_month(+1)).
                 let changed = match delta {
                     MouseScrollDelta::LineDelta(_, y) => self.core.on_axis(0.0, y.round() as i32),
-                    MouseScrollDelta::PixelDelta(p) => self.core.on_axis(p.y, 0),
+                    // PixelDelta is in physical (device) px — convert to
+                    // logical so trackpad scroll speed matches 1x displays
+                    // on Retina instead of scrolling twice as fast.
+                    MouseScrollDelta::PixelDelta(p) => {
+                        self.core.on_axis(p.y / window.scale_factor().max(0.25), 0)
+                    }
                 };
                 if changed {
                     self.request_redraw();
@@ -342,7 +363,17 @@ pub fn run(opts: &RunOptions) {
             std::process::exit(1);
         }
     };
-    let event_loop = match EventLoop::new() {
+    // Accessory activation policy (macOS): a floating widget must not
+    // appear as a regular app — no Dock icon, no menu-bar app name
+    // (matches the Linux layer-shell / Windows toolwindow presence).
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        builder.with_activation_policy(ActivationPolicy::Accessory);
+        builder.with_default_menu(false);
+    }
+    let event_loop = match builder.build() {
         Ok(el) => el,
         Err(e) => {
             eprintln!("error: failed to create event loop: {e}");

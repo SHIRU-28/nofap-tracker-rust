@@ -5,13 +5,13 @@
 use std::time::{Duration, Instant};
 
 use tiny_skia::{
-    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point,
-    Shader, SpreadMode, Stroke, Transform,
+    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, Path, PathBuilder, Pixmap,
+    Point, Shader, SpreadMode, Stroke, Transform,
 };
 
 use crate::model::{
-    Action, HitRect, MONTH_NAMES, Marks, SimpleDate, WEEKDAY_LETTERS, best_streak,
-    compute_insights, days_in_month, get_state,
+    best_streak, compute_insights, days_in_month, get_state, Action, HitRect, Marks, SimpleDate,
+    MONTH_NAMES, WEEKDAY_LETTERS,
 };
 use crate::text::Fonts;
 
@@ -240,7 +240,15 @@ impl<'a> Ctx<'a> {
             .stroke_path(path, &p, &st, Transform::identity(), None);
     }
     /// Vertical-gradient stroke (specular rim in Glass.qml is a gradient ring).
-    fn stroke_grad_v(&mut self, path: &Path, x: f32, y: f32, h: f32, stops: &[(f32, Color)], width: f32) {
+    fn stroke_grad_v(
+        &mut self,
+        path: &Path,
+        x: f32,
+        y: f32,
+        h: f32,
+        stops: &[(f32, Color)],
+        width: f32,
+    ) {
         let shader = LinearGradient::new(
             self.pt(x, y),
             self.pt(x, y + h),
@@ -282,26 +290,34 @@ impl<'a> Ctx<'a> {
         let mut pts: Vec<(f32, f32)> = Vec::new();
         pts.push(rot(bx + r, by));
         pts.push(rot(bx + bw - r, by));
-        for i in 1..6 {
-            let a = (-90.0 + i as f32 * 30.0).to_radians();
+        // 14 segments per cap: 6 read as a faceted polygon behind the text.
+        for i in 1..14 {
+            let a = (-90.0 + i as f32 * (180.0 / 14.0)).to_radians();
             pts.push(rot(bx + bw - r + r * a.cos(), cy + r * a.sin()));
         }
         pts.push(rot(bx + bw - r, by + bh));
         pts.push(rot(bx + r, by + bh));
-        for i in 1..6 {
-            let a = (90.0 + i as f32 * 30.0).to_radians();
+        for i in 1..14 {
+            let a = (90.0 + i as f32 * (180.0 / 14.0)).to_radians();
             pts.push(rot(bx + r + r * a.cos(), cy + r * a.sin()));
         }
         // clip polygon to panel rect
-        let clip = |poly: Vec<(f32, f32)>, inside: &dyn Fn((f32, f32)) -> bool, intersect: &dyn Fn((f32, f32), (f32, f32)) -> (f32, f32)| -> Vec<(f32, f32)> {
+        let clip = |poly: Vec<(f32, f32)>,
+                    inside: &dyn Fn((f32, f32)) -> bool,
+                    intersect: &dyn Fn((f32, f32), (f32, f32)) -> (f32, f32)|
+         -> Vec<(f32, f32)> {
             let mut out = Vec::new();
-            if poly.is_empty() { return out; }
+            if poly.is_empty() {
+                return out;
+            }
             let mut prev = poly[poly.len() - 1];
             let mut prev_in = inside(prev);
             for &cur in &poly {
                 let cur_in = inside(cur);
                 if cur_in {
-                    if !prev_in { out.push(intersect(prev, cur)); }
+                    if !prev_in {
+                        out.push(intersect(prev, cur));
+                    }
                     out.push(cur);
                 } else if prev_in {
                     out.push(intersect(prev, cur));
@@ -314,19 +330,31 @@ impl<'a> Ctx<'a> {
         let mut poly = pts;
         poly = clip(poly, &|p| p.0 >= x, &|a, b| {
             let t = (x - a.0) / (b.0 - a.0).max(0.0001);
-            (x, a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }))
+            (
+                x,
+                a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }),
+            )
         });
         poly = clip(poly, &|p| p.0 <= x + w, &|a, b| {
             let t = ((x + w) - a.0) / (b.0 - a.0).max(0.0001);
-            ((x + w), a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }))
+            (
+                (x + w),
+                a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }),
+            )
         });
         poly = clip(poly, &|p| p.1 >= y, &|a, b| {
             let t = (y - a.1) / (b.1 - a.1).max(0.0001);
-            (a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }), y)
+            (
+                a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }),
+                y,
+            )
         });
         poly = clip(poly, &|p| p.1 <= y + h, &|a, b| {
             let t = ((y + h) - a.1) / (b.1 - a.1).max(0.0001);
-            (a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }), y + h)
+            (
+                a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }),
+                y + h,
+            )
         });
         if poly.len() < 3 {
             return;
@@ -347,8 +375,13 @@ impl<'a> Ctx<'a> {
         .unwrap_or_else(|| Shader::SolidColor(col(C_WHITE, 0.0)));
         let path = self.poly_path(&poly, true);
         let paint = self.paint(shader);
-        self.pix
-            .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        self.pix.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
     fn fill_rr(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, c: Color) {
         let path = self.rr_path(x, y, w, h, r);
@@ -460,21 +493,18 @@ impl<'a> Ctx<'a> {
         self.hits.push(HitRect { x, y, w, h, action });
     }
     /// Crystal-clear inner card (plasmoid Glass defaults): barely-there white
-    /// fill (top stop ~0.02+hi*0.04), legibility dim 0.08 (0.044 top -> 0.08),
-    /// soft top sheen, specular rim and a faint bottom shade. `hi` is the
-    /// sheen intensity passed by callers (typically 0.14..0.30).
+    /// fill (top stop 0.02+hi*0.04, Glass.qml), legibility dim 0.08
+    /// (0.044 top -> 0.08), soft top sheen, specular rim and a faint bottom
+    /// shade. `hi` is the sheen intensity passed by callers (0.14..0.38).
     fn glass(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32) {
-        // QML Glass stack (rim=1.0 default for inner cards): dim 0.08
-        // gradient, barely-there white fill, top sheen, diagonal sweep,
-        // bottom shade, specular gradient rim.
+        self.glass_impl(x, y, w, h, r, hi, None);
+    }
+
+    fn glass_impl(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32, tint: Option<Color>) {
+        // QML Glass stack order (rim=1.0 default for inner cards): barely-
+        // there white fill (inset 1), legibility dim 0.08 over it, optional
+        // tint, top sheen, diagonal sweep, bottom shade, specular rim.
         let path = self.rr_path(x, y, w, h, r);
-        self.fill_grad_v(
-            &path,
-            x,
-            y,
-            h,
-            &[(0.0, col((0, 0, 0), 0.08 * 0.55)), (1.0, col((0, 0, 0), 0.08))],
-        );
         let inner = self.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, (r - 1.0).max(0.0));
         self.fill_grad_v(
             &inner,
@@ -482,11 +512,24 @@ impl<'a> Ctx<'a> {
             y,
             h,
             &[
-                (0.0, col(C_WHITE, 0.03 + hi * 0.05)),
+                (0.0, col(C_WHITE, 0.02 + hi * 0.04)),
                 (0.5, col(C_WHITE, 0.01)),
                 (1.0, col(C_WHITE, 0.02)),
             ],
         );
+        self.fill_grad_v(
+            &inner,
+            x,
+            y,
+            h,
+            &[
+                (0.0, col((0, 0, 0), 0.08 * 0.55)),
+                (1.0, col((0, 0, 0), 0.08)),
+            ],
+        );
+        if let Some(t) = tint {
+            self.fill(&inner, t);
+        }
         let sheen = self.rr_path(
             x + 1.0,
             y + 1.0,
@@ -532,9 +575,8 @@ impl<'a> Ctx<'a> {
         );
     }
     fn glass_tint(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color, hi: f32) {
-        self.glass(x, y, w, h, r, hi);
-        let path = self.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, (r - 1.0).max(0.0));
-        self.fill(&path, tint);
+        // QML Glass: tint layer sits after the dim and under the sheen.
+        self.glass_impl(x, y, w, h, r, hi, Some(tint));
     }
 }
 
@@ -568,23 +610,28 @@ pub fn draw_widget(
     // Order per QML: rim gradient base, white fill (inset 1), dim, top
     // sheen (top 50%), diagonal sweep, bottom shade.
     let card = ctx.rr_path(0.0, 0.0, LOGICAL_W, LOGICAL_H, 28.0);
-    ctx.fill_grad_v(
-        &card,
-        0.0,
-        0.0,
-        LOGICAL_H,
-        &[(0.0, col((0, 0, 0), 0.47 * 0.55)), (1.0, col((0, 0, 0), 0.47))],
-    );
     let inner = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H - 2.0, 27.0);
+    // QML order (Glass.qml): white fill (inset 1) first, legibility dim
+    // 0.47 over it — same stack as inner cards, outer rim=1.15.
     ctx.fill_grad_v(
         &inner,
         0.0,
         0.0,
         LOGICAL_H,
         &[
-            (0.0, col(C_WHITE, 0.03 + 0.38 * 0.05)),
+            (0.0, col(C_WHITE, 0.02 + 0.38 * 0.04)),
             (0.5, col(C_WHITE, 0.01)),
             (1.0, col(C_WHITE, 0.02)),
+        ],
+    );
+    ctx.fill_grad_v(
+        &inner,
+        0.0,
+        0.0,
+        LOGICAL_H,
+        &[
+            (0.0, col((0, 0, 0), 0.47 * 0.55)),
+            (1.0, col((0, 0, 0), 0.47)),
         ],
     );
     // soft top sheen over the top 50%: hi*0.25 -> 0.02 at 55% -> 0
@@ -671,9 +718,10 @@ pub fn draw_widget(
                     }
                 }
                 // Keep only hits intersecting the viewport band.
-                ctx.hits.extend(hits.into_iter().filter(|h| {
-                    h.y + h.h > INS_VIEW_TOP && h.y < INS_VIEW_BOTTOM
-                }));
+                ctx.hits.extend(
+                    hits.into_iter()
+                        .filter(|h| h.y + h.h > INS_VIEW_TOP && h.y < INS_VIEW_BOTTOM),
+                );
                 composited = true;
             }
             if !composited {
@@ -698,6 +746,47 @@ fn draw_particles(ctx: &mut Ctx, p: &ViewParams) {
         let y = pt.y0 + (pt.y1 - pt.y0) * e;
         let r = 3.0 * (1.0 - el * 0.5);
         ctx.fill_circle(x, y, r, col(pt.rgb, (1.0 - el) * 0.9));
+    }
+}
+
+/// Painter-drawn state mark (0=check, 1=minus, 2=cross), `size` is the
+/// mark's width in logical px. Drawn as strokes, not text glyphs: Segoe UI
+/// (Windows) lacks U+2713/U+2717, so glyph marks rendered as tofu boxes
+/// there while macOS/Linux fonts happened to have them.
+fn draw_state_mark(ctx: &mut Ctx, cx: f32, cy: f32, size: f32, kind: u8, c: Color) {
+    let paint = ctx.solid(c);
+    let st = Stroke {
+        width: ctx.v((size * 0.24).max(1.2)),
+        line_cap: LineCap::Round,
+        line_join: tiny_skia::LineJoin::Round,
+        ..Default::default()
+    };
+    let stroke_pts = |ctx: &mut Ctx, pts: &[(f32, f32)]| {
+        let path = ctx.poly_path(pts, false);
+        ctx.pix
+            .stroke_path(&path, &paint, &st, Transform::identity(), None);
+    };
+    let h = size / 2.0;
+    match kind {
+        0 => stroke_pts(
+            ctx,
+            &[
+                (cx - h, cy - size * 0.02),
+                (cx - h * 0.35, cy + size * 0.30),
+                (cx + h, cy - size * 0.32),
+            ],
+        ),
+        1 => stroke_pts(ctx, &[(cx - h, cy), (cx + h, cy)]),
+        _ => {
+            stroke_pts(
+                ctx,
+                &[(cx - h * 0.8, cy - h * 0.8), (cx + h * 0.8, cy + h * 0.8)],
+            );
+            stroke_pts(
+                ctx,
+                &[(cx + h * 0.8, cy - h * 0.8), (cx - h * 0.8, cy + h * 0.8)],
+            );
+        }
     }
 }
 
@@ -730,7 +819,13 @@ fn draw_brush(ctx: &mut Ctx, cx: f32, cy: f32, size: f32, fill: Color) {
     let handle_w = size * 0.24;
     // handle: from ferrule to rounded end (build all paths before filling:
     // `rr` borrows ctx immutably, `fill` needs it mutably)
-    let handle = rr(-ferrule_w * 0.5, half, -handle_w / 2.0, handle_w / 2.0, handle_w / 2.0);
+    let handle = rr(
+        -ferrule_w * 0.5,
+        half,
+        -handle_w / 2.0,
+        handle_w / 2.0,
+        handle_w / 2.0,
+    );
     // ferrule band (slightly darker overlay of the same fill keeps it one hue)
     let ferrule = rr(
         -ferrule_w * 0.5 - ferrule_w,
@@ -811,7 +906,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         MONTH_NAMES[p.display_m0 as usize],
         PAD + slide_dx,
         50.0,
-        28.0,
+        30.0,
         false,
         col(C_WHITE, slide_a),
     );
@@ -821,7 +916,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         68.0,
         13.0,
         false,
-        col(C_MUTED, 0.95 * slide_a),
+        col(C_WHITE, 0.95 * slide_a),
     );
     // right-side buttons: [Today] [clear] [prev] [next]
     let bd = 34.0;
@@ -871,13 +966,15 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             grid_top - 6.0,
             11.0,
             false,
-            col(C_MUTED, 0.9),
+            col(C_WHITE, 0.95),
         );
     }
 
     // ---- day grid ----
     let week_h = 44.0;
-    let stats_h = 64.0;
+    // StatCard.qml preferredHeight 94 (the Rust port had 64, which made
+    // the day grid taller and the cards squat vs the plasmoid).
+    let stats_h = 94.0;
     let week_y = DOCK_Y - 10.0 - stats_h - 10.0 - week_h;
     let grid_bottom = week_y - 10.0;
     let dim = days_in_month(p.display_y, p.display_m0);
@@ -955,6 +1052,8 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
                 (1.0, col(C_WHITE, 0.0)),
             ],
         );
+        // DayCell.qml: today gets a faint white outer outline (margins
+        // -1.5, white 0.25, 1px) plus a #34c759 border at width 2.
         if is_today {
             ctx.stroke_rr(
                 x0 - 1.5,
@@ -962,22 +1061,16 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
                 w + 3.0,
                 h + 3.0,
                 13.5,
-                col((0, 0, 0), 0.15 * appear_a),
+                col(C_WHITE, 0.25 * appear_a),
                 1.0,
             );
         }
-        ctx.stroke_rr(
-            x0,
-            y0,
-            w,
-            h,
-            12.0,
-            with_alpha(border_c, appear_a),
-            if is_today { 1.5 } else { 1.0 },
-        );
-        if is_today {
-            ctx.stroke_rr(x0, y0, w, h, 12.0, col(C_WHITE, appear_a), 1.5);
-        }
+        let (border, bw_) = if is_today {
+            (col((0x34, 0xc7, 0x59), appear_a), 2.0)
+        } else {
+            (with_alpha(border_c, appear_a), 1.0)
+        };
+        ctx.stroke_rr(x0, y0, w, h, 12.0, border, bw_);
         let num_a = if is_future { 0.55 } else { 1.0 } * appear_a;
         // numbers white (bold for marked days — Fonts has a bold face)
         let num_c = with_alpha(txt_c, num_a);
@@ -990,17 +1083,18 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             num_c,
         );
         if !st.is_empty() {
-            let mark = match st {
-                "clean" => "\u{2713}",
-                "edge" => "\u{2212}",
-                _ => "\u{2717}",
+            // Painter-drawn check/minus/cross (glyphs tofu on Windows).
+            let kind = match st {
+                "clean" => 0,
+                "edge" => 1,
+                _ => 2,
             };
-            ctx.text_cx(
-                mark,
+            draw_state_mark(
+                ctx,
                 cell_cx,
-                y0 + h - 2.0,
-                8.0,
-                false,
+                y0 + h - 5.0,
+                6.5,
+                kind,
                 with_alpha(txt_c, 0.85 * appear_a),
             );
         }
@@ -1025,7 +1119,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         week_y + week_h / 2.0 + 4.5,
         12.0,
         false,
-        col(C_MUTED, 0.95),
+        col(C_WHITE, 1.0),
     );
     let sunday = p.today.add_days(-(p.today.weekday() as i64));
     let dot_d = 24.0;
@@ -1044,11 +1138,12 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         // diameter (dot_d + 0.75) is identical, ring included.
         let dot_r = dot_d / 2.0;
         let fill = if st.is_empty() {
-            // inactive: light chip white a=0.22; today empty: white 0.30
+            // CalendarView.qml: inactive dot is BLACK a=0.20 (a dark chip
+            // on the glass); today-empty is white 0.30.
             if is_today {
                 col(C_WHITE, 0.30)
             } else {
-                col(C_WHITE, 0.22)
+                col((0, 0, 0), 0.20)
             }
         } else {
             col(crystal_rgb(st), 1.0)
@@ -1084,39 +1179,66 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
     } else {
         format!("in {}", MONTH_NAMES[p.display_m0 as usize])
     };
-    let cards: [(f32, &str, (u8, u8, u8), &str, &str); 3] = [
-        (
-            cur as f32,
-            "\u{25CF}",
-            (0xff, 0x9a, 0x4d),
-            "Current",
-            "streak",
-        ),
-        (best as f32, "\u{2605}", C_AMBER, "Best", "streak"),
-        (mon as f32, "\u{2713}", C_MINT, "Clean days", &month_label2),
+    let cards: [(f32, (u8, u8, u8), &str, &str); 3] = [
+        (cur as f32, (0xff, 0x9a, 0x4d), "Current", "streak"),
+        (best as f32, (0xff, 0x95, 0x00), "Best", "streak"),
+        (mon as f32, C_GREEN_BRIGHT, "Clean days", &month_label2),
     ];
-    for (i, (val, icon, icon_rgb, l1, l2)) in cards.iter().enumerate() {
+    for (i, (val, icon_rgb, l1, l2)) in cards.iter().enumerate() {
         let x = PAD + i as f32 * (card_w + 8.0);
-        ctx.glass(x, stats_y, card_w, stats_h, 20.0, 0.24);
+        // StatCard.qml: Glass hi=0.20 rim=1.0, radius 20.
+        ctx.glass(x, stats_y, card_w, stats_h, 20.0, 0.20);
+        // "lit" outline on the Current card while a streak is active
+        // (StatCard.qml: #34c759 1.5px at opacity 0.5, static).
+        if i == 0 && cur > 0 {
+            ctx.stroke_rr(
+                x,
+                stats_y,
+                card_w,
+                stats_h,
+                20.0,
+                col((0x34, 0xc7, 0x59), 0.5),
+                1.5,
+            );
+        }
+        // Counter: 30px at topMargin 10, leftMargin 14.
         ctx.text(
             &format!("{}", val.round() as i32),
-            x + 12.0,
-            stats_y + 31.0,
-            24.0,
+            x + 14.0,
+            stats_y + 37.0,
+            30.0,
             true,
             col(C_WHITE, 1.0),
         );
-        // tinted icon chip (Apple-style)
-        let chip_cx = x + card_w - 20.0;
-        let chip_cy = stats_y + 17.0;
-        ctx.fill_circle(chip_cx, chip_cy, 10.0, col(*icon_rgb, 0.20));
+        // Icon chip (StatCard.qml): 28px circle, topMargin 11,
+        // rightMargin 10, fill a=0.16, border a=0.30.
+        let chip_cx = x + card_w - 24.0;
+        let chip_cy = stats_y + 25.0;
+        ctx.fill_circle(chip_cx, chip_cy, 14.0, col(*icon_rgb, 0.16));
+        ctx.stroke_circle(chip_cx, chip_cy, 14.0, col(*icon_rgb, 0.30), 1.0);
         match i {
             0 => draw_flame(ctx, chip_cx, chip_cy),
-            1 => draw_trophy(ctx, chip_cx, chip_cy, 11.0, col((0xff, 0x95, 0x00), 1.0)),
-            _ => ctx.text_cx(icon, chip_cx, chip_cy + 4.5, 12.0, true, col(*icon_rgb, 1.0)),
+            1 => draw_trophy(ctx, chip_cx, chip_cy, 15.0, col(*icon_rgb, 1.0)),
+            // Painter check (the U+2713 glyph is tofu in Segoe UI).
+            _ => draw_state_mark(ctx, chip_cx, chip_cy, 11.0, 0, col(*icon_rgb, 1.0)),
         }
-        ctx.text(l1, x + 12.0, stats_y + 47.0, 9.5, false, col(C_MUTED, 0.9));
-        ctx.text(l2, x + 12.0, stats_y + 59.0, 9.5, false, col(C_MUTED, 0.9));
+        // Labels: 11px, leftMargin 14, block bottom-anchored (bottomMargin 11).
+        ctx.text(
+            l1,
+            x + 14.0,
+            stats_y + stats_h - 24.0,
+            11.0,
+            false,
+            col(C_WHITE, 0.9),
+        );
+        ctx.text(
+            l2,
+            x + 14.0,
+            stats_y + stats_h - 13.0,
+            11.0,
+            false,
+            col(C_WHITE, 0.9),
+        );
     }
 }
 
@@ -1190,7 +1312,13 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
                 col(C_WHITE, 0.9)
             },
         );
-        ctx.hit(tx + 3.0 + i as f32 * 72.0, ty + 3.0, 72.0, 26.0, Action::InsightsMode(i as u8));
+        ctx.hit(
+            tx + 3.0 + i as f32 * 72.0,
+            ty + 3.0,
+            72.0,
+            26.0,
+            Action::InsightsMode(i as u8),
+        );
     }
     y += 32.0 + 18.0;
 
@@ -1211,12 +1339,27 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
                 let frac = count as f32 / s.total as f32;
                 let sweep = frac * 360.0 * reveal;
                 if sweep > gap_deg {
-                    ctx.stroke_arc(cx, cy, r, start + gap_deg / 2.0, sweep - gap_deg, col(rgb, 1.0), 14.0);
+                    ctx.stroke_arc(
+                        cx,
+                        cy,
+                        r,
+                        start + gap_deg / 2.0,
+                        sweep - gap_deg,
+                        col(rgb, 1.0),
+                        14.0,
+                    );
                 }
                 start += frac * 360.0;
             }
         }
-        ctx.text_cx(&format!("{}%", s.pct), cx, cy + 8.0, 36.0, true, col(C_WHITE, 1.0));
+        ctx.text_cx(
+            &format!("{}%", s.pct),
+            cx,
+            cy + 8.0,
+            36.0,
+            true,
+            col(C_WHITE, 1.0),
+        );
         ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, false, col(C_WHITE, 0.9));
     }
     y += 186.0 + 18.0;
@@ -1235,7 +1378,14 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             let item_w = 6.0 + 4.0 + lw;
             lx_right -= item_w;
             ctx.fill_circle(lx_right + 3.0, y + 20.0, 3.0, col(*rgb, 1.0));
-            ctx.text(label, lx_right + 10.0, y + 24.0, 10.0, false, col(C_WHITE, 1.0));
+            ctx.text(
+                label,
+                lx_right + 10.0,
+                y + 24.0,
+                10.0,
+                false,
+                col(C_WHITE, 1.0),
+            );
             lx_right -= 8.0;
         }
         // radar canvas: card inner area below the title row
@@ -1259,11 +1409,22 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         // spokes
         for i in 0..7 {
             let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
-            ctx.line(cx, cy, cx + r * a.cos(), cy + r * a.sin(), col(C_WHITE, 0.15), 1.0);
+            ctx.line(
+                cx,
+                cy,
+                cx + r * a.cos(),
+                cy + r * a.sin(),
+                col(C_WHITE, 0.15),
+                1.0,
+            );
         }
         // shared scale across all three series (QML radarMax = max of all)
         let max_v = s.radar_max.max(s.relapse_max).max(1) as f32;
-        let draw_poly = |ctx: &mut Ctx, vals: &[u32; 7], stroke_rgb: (u8, u8, u8), fill: (u8, u8, u8), fill_a: f32| {
+        let draw_poly = |ctx: &mut Ctx,
+                         vals: &[u32; 7],
+                         stroke_rgb: (u8, u8, u8),
+                         fill: (u8, u8, u8),
+                         fill_a: f32| {
             let pts: Vec<(f32, f32)> = (0..7)
                 .map(|i| {
                     let a = (-90.0 + i as f32 * 360.0 / 7.0).to_radians();
@@ -1309,7 +1470,14 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         let day_names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         for i in 0..7 {
             let cy = rows_top + pitch * i as f32 + pitch / 2.0;
-            ctx.text(day_names[i], x0 + 14.0, cy + 3.5, 10.0, false, col(C_WHITE, 0.9));
+            ctx.text(
+                day_names[i],
+                x0 + 14.0,
+                cy + 3.5,
+                10.0,
+                false,
+                col(C_WHITE, 0.9),
+            );
             ctx.fill_rr(bar_x, cy - 3.0, bar_w, 6.0, 3.0, col(C_WHITE, 0.10));
             let frac = s.radar_relapse[i] as f32 / s.relapse_max.max(1) as f32;
             let fw = bar_w * frac * grow;
@@ -1332,7 +1500,11 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     {
         let card_h = 132.0;
         ctx.glass(x0, y, w, card_h, 20.0, 0.20);
-        let right = if all_time { "Last 32 days" } else { &s.heat_label };
+        let right = if all_time {
+            "Last 32 days"
+        } else {
+            &s.heat_label
+        };
         ins_card_title(ctx, x0, y, w, "Streak momentum", Some(right));
         let plot_x0 = x0 + 14.0 + 10.0;
         let plot_x1 = x0 + w - 14.0 - 10.0;
@@ -1342,7 +1514,14 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         // dashed zero baseline (4px dash, 5px gap)
         let mut gx = plot_x0;
         while gx < plot_x1 {
-            ctx.line(gx, mid, (gx + 4.0).min(plot_x1), mid, col(C_WHITE, 0.12), 1.0);
+            ctx.line(
+                gx,
+                mid,
+                (gx + 4.0).min(plot_x1),
+                mid,
+                col(C_WHITE, 0.12),
+                1.0,
+            );
             gx += 9.0;
         }
         let n = s.momentum.len();
@@ -1352,27 +1531,27 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             if shown < 2 {
                 // nothing to draw yet at reveal≈0 (avoids 1-point paths)
             } else {
-            let pt = |i: usize| -> (f32, f32) {
-                let fx = plot_x0 + (plot_x1 - plot_x0) * (i as f32 / (n - 1) as f32);
-                let fy = mid - s.momentum[i] as f32 * (plot_bot - plot_top) * 0.34;
-                (fx, fy)
-            };
-            // gradient area fill under the line
-            let mut fill_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
-            fill_pts.push((pt(shown - 1).0, plot_bot));
-            fill_pts.push((pt(0).0, plot_bot));
-            let fill_path = ctx.poly_path(&fill_pts, true);
-            ctx.fill_grad_v(
-                &fill_path,
-                plot_x0,
-                plot_top,
-                plot_bot - plot_top,
-                &[(0.0, col(C_MINT, 0.28)), (1.0, col(C_MINT, 0.0))],
-            );
-            // polyline + dots
-            let line_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
-            let line_path = ctx.poly_path(&line_pts, false);
-            ctx.stroke(&line_path, col(C_MINT, 1.0), 2.5);
+                let pt = |i: usize| -> (f32, f32) {
+                    let fx = plot_x0 + (plot_x1 - plot_x0) * (i as f32 / (n - 1) as f32);
+                    let fy = mid - s.momentum[i] as f32 * (plot_bot - plot_top) * 0.34;
+                    (fx, fy)
+                };
+                // gradient area fill under the line
+                let mut fill_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
+                fill_pts.push((pt(shown - 1).0, plot_bot));
+                fill_pts.push((pt(0).0, plot_bot));
+                let fill_path = ctx.poly_path(&fill_pts, true);
+                ctx.fill_grad_v(
+                    &fill_path,
+                    plot_x0,
+                    plot_top,
+                    plot_bot - plot_top,
+                    &[(0.0, col(C_MINT, 0.28)), (1.0, col(C_MINT, 0.0))],
+                );
+                // polyline + dots
+                let line_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
+                let line_path = ctx.poly_path(&line_pts, false);
+                ctx.stroke(&line_path, col(C_MINT, 1.0), 2.5);
             }
         }
     }
@@ -1408,15 +1587,43 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         let sub = if all_time { "all time" } else { "this month" };
         // best run
         ctx.glass(x0, y, card_w, card_h, 20.0, 0.20);
-        ctx.text("Best run", x0 + 14.0, y + 26.0, 12.0, false, col(C_GREEN_BRIGHT, 1.0));
-        ctx.text(&s.best.to_string(), x0 + 14.0, y + 58.0, 26.0, true, col(C_WHITE, 1.0));
+        ctx.text(
+            "Best run",
+            x0 + 14.0,
+            y + 26.0,
+            12.0,
+            false,
+            col(C_GREEN_BRIGHT, 1.0),
+        );
+        ctx.text(
+            &s.best.to_string(),
+            x0 + 14.0,
+            y + 58.0,
+            26.0,
+            true,
+            col(C_WHITE, 1.0),
+        );
         ctx.text(sub, x0 + 14.0, y + 76.0, 11.0, false, col(C_WHITE, 0.9));
         // vulnerability
         let vx = x0 + card_w + 10.0;
         ctx.glass(vx, y, card_w, card_h, 20.0, 0.20);
-        ctx.text("Vulnerability", vx + 14.0, y + 26.0, 12.0, false, col(C_CORAL, 1.0));
+        ctx.text(
+            "Vulnerability",
+            vx + 14.0,
+            y + 26.0,
+            12.0,
+            false,
+            col(C_CORAL, 1.0),
+        );
         let vsize = if s.vulnerable.len() > 8 { 16.0 } else { 20.0 };
-        ctx.text(&s.vulnerable, vx + 14.0, y + 56.0, vsize, true, col(C_WHITE, 1.0));
+        ctx.text(
+            &s.vulnerable,
+            vx + 14.0,
+            y + 56.0,
+            vsize,
+            true,
+            col(C_WHITE, 1.0),
+        );
         ctx.text(
             &format!("Highest risk \u{00B7} {sub}"),
             vx + 14.0,
@@ -1492,8 +1699,12 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
                 let my = (p0.1 + p1.1) / 2.0 - cy;
                 let ang = my.atan2(mx).to_degrees();
                 let mut rel = ang - (-90.0 + rot);
-                while rel < 0.0 { rel += 360.0; }
-                while rel >= 360.0 { rel -= 360.0; }
+                while rel < 0.0 {
+                    rel += 360.0;
+                }
+                while rel >= 360.0 {
+                    rel -= 360.0;
+                }
                 let wedge = ctx.poly_path(&[(cx, cy), p0, p1], true);
                 ctx.fill(&wedge, col(color_at(rel / 360.0), 1.0));
             }
@@ -1591,7 +1802,8 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         }
         let ccx = x + card_w / 2.0;
         if got {
-            ctx.text_cx("\u{2713}", ccx, ry + 28.0, 16.0, true, col(C_MINT, 1.0));
+            // Painter check (U+2713 glyph is tofu in Segoe UI / Windows).
+            draw_state_mark(ctx, ccx, ry + 22.0, 13.0, 0, col(C_MINT, 1.0));
         } else {
             // tiny lock: shackle arc + body
             let ly = ry + 20.0;
@@ -1664,15 +1876,9 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
     let y = DOCK_Y;
     let w = LOGICAL_W - 2.0 * x;
     let h = 52.0;
-    // dock panel: crystal glass with dim 0.42 (0.23 top -> 0.42 bottom)
+    // dock panel: crystal glass, hi=0.38 rim=1.3 dim=0.42 (main.qml).
+    // QML order: white fill (inset 1, top 0.02+0.38*0.04) then dim over it.
     let dock_path = ctx.rr_path(x, y, w, h, 24.0);
-    ctx.fill_grad_v(
-        &dock_path,
-        x,
-        y,
-        h,
-        &[(0.0, col((0, 0, 0), 0.23)), (1.0, col((0, 0, 0), 0.42))],
-    );
     let dock_inner = ctx.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, 23.0);
     ctx.fill_grad_v(
         &dock_inner,
@@ -1680,9 +1886,19 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
         y,
         h,
         &[
-            (0.0, col(C_WHITE, 0.10)),
+            (0.0, col(C_WHITE, 0.02 + 0.38 * 0.04)),
             (0.5, col(C_WHITE, 0.01)),
             (1.0, col(C_WHITE, 0.02)),
+        ],
+    );
+    ctx.fill_grad_v(
+        &dock_inner,
+        x,
+        y,
+        h,
+        &[
+            (0.0, col((0, 0, 0), 0.42 * 0.55)),
+            (1.0, col((0, 0, 0), 0.42)),
         ],
     );
     // dock sheen (hi=0.38: 0.095 -> 0.02 at 55% -> 0 over the top half)
@@ -1757,7 +1973,15 @@ fn draw_trophy(ctx: &mut Ctx, cx: f32, cy: f32, size: f32, c: Color) {
     let k = size / 16.0;
     // handles first (cup covers their inner ends)
     ctx.stroke_arc(cx - 5.6 * k, cy - 3.5 * k, 2.7 * k, 90.0, 180.0, c, 1.6 * k);
-    ctx.stroke_arc(cx + 5.6 * k, cy - 3.5 * k, 2.7 * k, -90.0, 180.0, c, 1.6 * k);
+    ctx.stroke_arc(
+        cx + 5.6 * k,
+        cy - 3.5 * k,
+        2.7 * k,
+        -90.0,
+        180.0,
+        c,
+        1.6 * k,
+    );
     let cup = ctx.poly_path(
         &[
             (cx - 6.0 * k, cy - 7.0 * k),
@@ -1768,7 +1992,14 @@ fn draw_trophy(ctx: &mut Ctx, cx: f32, cy: f32, size: f32, c: Color) {
         true,
     );
     ctx.fill(&cup, c);
-    ctx.line(cx - 6.0 * k, cy - 7.0 * k, cx + 6.0 * k, cy - 7.0 * k, c, 1.2 * k);
+    ctx.line(
+        cx - 6.0 * k,
+        cy - 7.0 * k,
+        cx + 6.0 * k,
+        cy - 7.0 * k,
+        c,
+        1.2 * k,
+    );
     ctx.fill_rr(cx - 1.0 * k, cy + 2.0 * k, 2.0 * k, 3.4 * k, 0.7 * k, c);
     ctx.fill_rr(cx - 3.6 * k, cy + 5.4 * k, 7.2 * k, 1.8 * k, 0.9 * k, c);
 }

@@ -57,7 +57,7 @@ ViewBase {
                 MouseArea { id: tma; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cal.app.goToday() }
             }
             RoundBtn {
-                label: "🖌️"
+                icon: "draw-brush"
                 active: cal.app ? cal.app.clearMode : false
                 onClicked: cal.app.toggleClear()
             }
