@@ -1,4 +1,5 @@
-//! Windows/macOS backend: shared winit + softbuffer implementation.
+//! macOS backend: winit + softbuffer implementation.
+//! (Windows uses the native layered-window backend in `windows.rs`.)
 //!
 //! CPU-only software rendering (tiny-skia pixmap presented via softbuffer),
 //! redraw-on-demand exactly like the Linux layer-shell backend: the event
@@ -15,11 +16,8 @@
 //! Pixel conversion: softbuffer 0.4 exposes a `[u32]` buffer
 //! (`0xAARRGGBB` per its examples; there is no Format enum in 0.4.x).
 //! tiny-skia stores premultiplied RGBA, so we unpremultiply first, then
-//! pack `(a<<24)|(r<<16)|(g<<8)|b`. On platforms whose presentation path
-//! honours alpha (macOS CoreGraphics) the crystal transparency shows
-//! through; on Windows softbuffer's DIB presentation ignores the alpha
-//! byte, so translucent pixels are shown unpremultiplied/opaque-looking —
-//! either way colors stay correct.
+//! pack `(a<<24)|(r<<16)|(g<<8)|b`. macOS CoreGraphics honours the alpha
+//! byte, so the crystal transparency shows through.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -162,11 +160,6 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop);
 
-        #[cfg(target_os = "windows")]
-        {
-            use winit::platform::windows::WindowAttributesExtWindows;
-            attrs = attrs.with_skip_taskbar(true);
-        }
         #[cfg(target_os = "macos")]
         {
             use winit::platform::macos::WindowAttributesExtMacOS;
