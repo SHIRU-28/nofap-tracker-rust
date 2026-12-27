@@ -1,0 +1,70 @@
+name: Smoke test (manual GUI run)
+
+# Manual-only: builds the app, launches it on a real Windows/macOS runner,
+# screenshots the desktop, and uploads the screenshot as evidence.
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release (app/)
+        run: cargo build --release --manifest-path app/Cargo.toml
+
+      - name: Seed sample data (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$HOME/Library/Application Support/nofap-tracker"
+          cp app/smoke-sample-data.json "$HOME/Library/Application Support/nofap-tracker/data.json"
+
+      - name: Seed sample data (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:APPDATA\nofap-tracker" | Out-Null
+          Copy-Item app\smoke-sample-data.json "$env:APPDATA\nofap-tracker\data.json" -Force
+
+      - name: Launch + screenshot (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          nohup ./app/target/release/nofap-widget >app-stdout.log 2>app-stderr.log &
+          sleep 8
+          screencapture -x smoke.png || true
+          pkill -x nofap-widget || true
+          ls -lh smoke.png app-stderr.log || true
+          cat app-stderr.log || true
+
+      - name: Launch + screenshot (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process .\app\target\release\nofap-widget.exe -PassThru
+          Start-Sleep -Seconds 8
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.X, $b.Y, 0, 0, $b.Size)
+          $bmp.Save("$PWD\smoke.png")
+          $g.Dispose(); $bmp.Dispose()
+          Get-ChildItem smoke.png | Select-Object Name, Length
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Upload smoke screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.os }}
+          path: smoke.png
+          if-no-files-found: warn
