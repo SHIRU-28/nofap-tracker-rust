@@ -564,7 +564,7 @@ pub fn draw_widget(
         hits: Vec::new(),
     };
     // ---- card background: crystal-clear Liquid Glass (plasmoid Glass.qml,
-    // outer instance hi=0.38 rim=1.15 dim=0.40) ----
+    // outer instance hi=0.38 rim=1.15 dim=0.47) ----
     // Order per QML: rim gradient base, white fill (inset 1), dim, top
     // sheen (top 50%), diagonal sweep, bottom shade.
     let card = ctx.rr_path(0.0, 0.0, LOGICAL_W, LOGICAL_H, 28.0);
@@ -573,7 +573,7 @@ pub fn draw_widget(
         0.0,
         0.0,
         LOGICAL_H,
-        &[(0.0, col((0, 0, 0), 0.40 * 0.55)), (1.0, col((0, 0, 0), 0.40))],
+        &[(0.0, col((0, 0, 0), 0.47 * 0.55)), (1.0, col((0, 0, 0), 0.47))],
     );
     let inner = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H - 2.0, 27.0);
     ctx.fill_grad_v(
