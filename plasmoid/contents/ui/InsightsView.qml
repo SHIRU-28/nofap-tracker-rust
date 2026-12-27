@@ -178,14 +178,9 @@ ViewBase {
         anchors.bottomMargin: 8
         clip: true
 
-        QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AsNeeded
-        QQC2.ScrollBar.vertical.width: 4
+        // No visible scrollbar — wheel/touchpad scrolling still works via the Flickable
+        QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
         QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-        QQC2.ScrollBar.vertical.contentItem: Rectangle {
-            implicitWidth: 4
-            radius: 2
-            color: Qt.rgba(1, 1, 1, 0.18)
-        }
 
         ColumnLayout {
             width: scroller.availableWidth
