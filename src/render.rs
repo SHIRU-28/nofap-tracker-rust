@@ -18,15 +18,13 @@ use crate::text::Fonts;
 pub const LOGICAL_W: f32 = 380.0;
 pub const LOGICAL_H: f32 = 620.0;
 
-// palette (from the original QML)
-pub const C_MINT: (u8, u8, u8) = (0x5d, 0xf2, 0xb0);
-pub const C_MINT2: (u8, u8, u8) = (0x1f, 0xb9, 0x85);
-pub const C_CORAL: (u8, u8, u8) = (0xff, 0x64, 0x78);
-pub const C_AMBER: (u8, u8, u8) = (0xff, 0xb4, 0x50);
-pub const C_MUTED: (u8, u8, u8) = (0xe8, 0xec, 0xf4);
+// Apple system palette (dark-mode variants)
+pub const C_MINT: (u8, u8, u8) = (0x30, 0xc7, 0x59); // systemGreen
+pub const C_GREEN_BRIGHT: (u8, u8, u8) = (0x40, 0xd6, 0x84);
+pub const C_CORAL: (u8, u8, u8) = (0xff, 0x45, 0x3a); // systemRed
+pub const C_AMBER: (u8, u8, u8) = (0xff, 0x9f, 0x0a); // systemOrange
+pub const C_MUTED: (u8, u8, u8) = (0xc7, 0xc7, 0xcc); // secondary label (dark)
 pub const C_WHITE: (u8, u8, u8) = (0xff, 0xff, 0xff);
-pub const C_DARK: (u8, u8, u8) = (0x0a, 0x24, 0x19);
-pub const C_INK: (u8, u8, u8) = (0x1c, 0x1f, 0x26);
 
 fn col(rgb: (u8, u8, u8), a: f32) -> Color {
     Color::from_rgba8(rgb.0, rgb.1, rgb.2, (a.clamp(0.0, 1.0) * 255.0) as u8)
@@ -77,7 +75,8 @@ impl AnimState {
         (now.duration_since(start).as_millis() as f32 / dur_ms as f32).clamp(0.0, 1.0)
     }
     pub fn tab_fraction(&self, now: Instant, target: usize) -> f32 {
-        let e = ease_out_quint(self.p(self.tab_start, 460, now));
+        // Springy overshoot — the dock pill settles like an iOS segmented control.
+        let e = ease_out_back(self.p(self.tab_start, 520, now));
         self.tab_from + (target as f32 - self.tab_from) * e
     }
     /// (dx, alpha) for the month-slide animation.
@@ -99,7 +98,7 @@ impl AnimState {
         ease_out_cubic(self.p(self.stat_start, 450, now))
     }
     pub fn is_animating(&self, now: Instant, particles: &[Particle]) -> bool {
-        now.duration_since(self.tab_start) < Duration::from_millis(460)
+        now.duration_since(self.tab_start) < Duration::from_millis(540)
             || now.duration_since(self.month_start) < Duration::from_millis(460)
             || now.duration_since(self.view_start) < Duration::from_millis(1450)
             || now.duration_since(self.stat_start) < Duration::from_millis(450)
@@ -315,34 +314,25 @@ impl<'a> Ctx<'a> {
     }
     /// Liquid-glass panel: vertical blue-grey gradient + top sheen + border.
     fn glass(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32) {
+        // Apple-style grouped material: flat translucent white over the card,
+        // a whisper of top sheen, and a hairline separator border.
         let path = self.rr_path(x, y, w, h, r);
-        self.fill_grad_v(
-            &path,
-            x,
-            y,
-            h,
-            &[
-                (0.0, col((89, 107, 133), 0.55)),
-                (0.45, col((71, 92, 117), 0.60)),
-                (1.0, col((51, 71, 97), 0.64)),
-            ],
-        );
-        // top sheen fading out over the upper half
+        self.fill(&path, col(C_WHITE, 0.07));
         let sheen = self.rr_path(
             x + 1.0,
             y + 1.0,
             w - 2.0,
-            (h * 0.55).max(1.0),
+            (h * 0.5).max(1.0),
             (r - 1.0).max(0.0),
         );
         self.fill_grad_v(
             &sheen,
             x,
             y,
-            h * 0.55,
-            &[(0.0, col(C_WHITE, hi)), (1.0, col(C_WHITE, 0.0))],
+            h * 0.5,
+            &[(0.0, col(C_WHITE, hi * 0.45)), (1.0, col(C_WHITE, 0.0))],
         );
-        self.stroke_rr(x, y, w, h, r, col(C_WHITE, 0.22), 1.0);
+        self.stroke_rr(x, y, w, h, r, col(C_WHITE, 0.09), 1.0);
     }
     fn glass_tint(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color, hi: f32) {
         self.glass(x, y, w, h, r, hi);
@@ -367,36 +357,34 @@ pub fn draw_widget(
         s: scale.max(0.25),
         hits: Vec::new(),
     };
-    // ---- card background: original liquid-glass gradient ----
-    let card = ctx.rr_path(0.0, 0.0, LOGICAL_W, LOGICAL_H, 26.0);
+    // ---- card background: Apple-style graphite frosted material ----
+    let card = ctx.rr_path(0.0, 0.0, LOGICAL_W, LOGICAL_H, 28.0);
     ctx.fill_grad_v(
         &card,
         0.0,
         0.0,
         LOGICAL_H,
         &[
-            (0.0, col((89, 107, 133), 0.62)),
-            (0.12, col((81, 102, 128), 0.64)),
-            (0.45, col((71, 92, 117), 0.66)),
-            (0.80, col((61, 82, 107), 0.68)),
-            (1.0, col((51, 71, 97), 0.70)),
+            (0.0, col((62, 64, 70), 0.90)),
+            (0.5, col((44, 46, 52), 0.92)),
+            (1.0, col((32, 34, 40), 0.94)),
         ],
     );
-    let sheen = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H * 0.5, 25.0);
+    let sheen = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H * 0.45, 27.0);
     ctx.fill_grad_v(
         &sheen,
         0.0,
         0.0,
-        LOGICAL_H * 0.5,
-        &[(0.0, col(C_WHITE, 0.30)), (1.0, col(C_WHITE, 0.0))],
+        LOGICAL_H * 0.45,
+        &[(0.0, col(C_WHITE, 0.16)), (1.0, col(C_WHITE, 0.0))],
     );
     ctx.stroke_rr(
         0.0,
         0.0,
         LOGICAL_W,
         LOGICAL_H,
-        26.0,
-        col(C_WHITE, 0.35),
+        28.0,
+        col(C_WHITE, 0.14),
         1.0,
     );
 
@@ -477,8 +465,8 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             tx + tw / 2.0,
             cy + 4.5,
             12.0,
-            false,
-            col(C_MINT, 1.0),
+            true,
+            col(C_GREEN_BRIGHT, 1.0),
         );
         ctx.hit(tx, cy - 17.0, tw, 34.0, Action::Today);
     }
@@ -675,7 +663,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         let cy = week_y + week_h / 2.0;
         let dsz = if is_today { 26.0 } else { dot_d };
         let fill = if st.is_empty() {
-            col((64, 84, 120), if is_today { 0.42 } else { 0.28 })
+            col(C_WHITE, if is_today { 0.18 } else { 0.10 })
         } else {
             let rgb = crate::model::state_rgb(st);
             col(rgb, 1.0)
@@ -688,7 +676,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             if is_today {
                 col(C_WHITE, 1.0)
             } else {
-                col((115, 140, 175), 0.4)
+                col(C_WHITE, 0.25)
             },
             if is_today { 2.0 } else { 0.75 },
         );
@@ -699,7 +687,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
                 col(C_MUTED, 0.95)
             }
         } else {
-            col(C_INK, 1.0)
+            col(C_WHITE, 1.0)
         };
         ctx.text_cx(WEEKDAY_LETTERS[i as usize], cx, cy + 3.5, 10.0, true, tc);
         ctx.hit(
@@ -738,7 +726,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
     ];
     for (i, (val, icon, icon_rgb, l1, l2)) in cards.iter().enumerate() {
         let x = PAD + i as f32 * (card_w + 8.0);
-        ctx.glass(x, stats_y, card_w, stats_h, 18.0, 0.24);
+        ctx.glass(x, stats_y, card_w, stats_h, 20.0, 0.24);
         ctx.text(
             &format!("{}", val.round() as i32),
             x + 12.0,
@@ -747,12 +735,16 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             true,
             col(C_WHITE, 1.0),
         );
-        ctx.text_right(
+        // tinted icon chip (Apple-style)
+        let chip_cx = x + card_w - 20.0;
+        let chip_cy = stats_y + 17.0;
+        ctx.fill_circle(chip_cx, chip_cy, 10.0, col(*icon_rgb, 0.20));
+        ctx.text_cx(
             icon,
-            x + card_w - 10.0,
-            stats_y + 22.0,
-            13.0,
-            false,
+            chip_cx,
+            chip_cy + 4.5,
+            12.0,
+            true,
             col(*icon_rgb, 1.0),
         );
         ctx.text(l1, x + 12.0, stats_y + 47.0, 9.5, false, col(C_MUTED, 0.9));
@@ -771,8 +763,8 @@ fn with_alpha(c: Color, f: f32) -> Color {
 
 fn day_cell_colors(st: &str, hovered: bool, _clear: bool) -> (Color, Color, Color) {
     if st.is_empty() {
-        let fill = col((51, 66, 97), if hovered { 0.45 } else { 0.25 });
-        let border = col((71, 79, 102), 0.30);
+        let fill = col(C_WHITE, if hovered { 0.12 } else { 0.06 });
+        let border = col(C_WHITE, 0.09);
         (fill, border, col(C_MUTED, 1.0))
     } else {
         let rgb = crate::model::state_rgb(st);
@@ -783,7 +775,7 @@ fn day_cell_colors(st: &str, hovered: bool, _clear: bool) -> (Color, Color, Colo
 }
 
 fn section_title(ctx: &mut Ctx, x: f32, y: f32, title: &str, right: Option<&str>) {
-    ctx.text(title, x, y + 12.0, 11.0, true, col(C_MUTED, 0.95));
+    ctx.text(title, x, y + 13.0, 13.0, true, col(C_WHITE, 0.92));
     if let Some(r) = right {
         ctx.text_right(
             r,
@@ -805,20 +797,17 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     let tw = 186.0;
     let tx = LOGICAL_W - PAD - tw;
     let ty = 16.0;
-    ctx.glass(tx, ty, tw, 34.0, 17.0, 0.2);
+    ctx.glass(tx, ty, tw, 34.0, 12.0, 0.2);
     let seg_w = (tw - 6.0) / 2.0;
     for (i, label) in ["This month", "All time"].iter().enumerate() {
         let sx = tx + 3.0 + i as f32 * seg_w;
         let on = (i as u8) == p.insights_mode;
         if on {
-            let path = ctx.rr_path(sx, ty + 2.5, seg_w, 29.0, 14.0);
-            ctx.fill_grad_h(
-                &path,
-                sx,
-                ty,
-                seg_w,
-                &[(0.0, col(C_MINT, 1.0)), (1.0, col(C_MINT2, 1.0))],
-            );
+            // iOS segmented control: raised white pill on a translucent track.
+            let shadow = ctx.rr_path(sx, ty + 4.0, seg_w, 29.0, 9.0);
+            ctx.fill(&shadow, col((0, 0, 0), 0.30));
+            let path = ctx.rr_path(sx, ty + 2.5, seg_w, 29.0, 9.0);
+            ctx.fill(&path, col(C_WHITE, 0.95));
         }
         ctx.text_cx(
             label,
@@ -827,7 +816,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             11.5,
             on,
             if on {
-                col(C_DARK, 1.0)
+                col((28, 28, 30), 1.0)
             } else {
                 col(C_MUTED, 0.9)
             },
@@ -837,8 +826,8 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
 
     let mut y = 62.0;
     // ---- donut + legend ----
-    let donut_h = 104.0;
-    ctx.glass(PAD, y, CONTENT_W, donut_h, 20.0, 0.22);
+    let donut_h = 100.0;
+    ctx.glass(PAD, y, CONTENT_W, donut_h, 22.0, 0.22);
     let ccx = PAD + 62.0;
     let ccy = y + donut_h / 2.0;
     let rad = 40.0;
@@ -901,25 +890,25 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         false,
         col(C_MUTED, 0.8),
     );
-    y += donut_h + 12.0;
+    y += donut_h + 10.0;
 
     // ---- weekly balance + radar ----
-    let row2_h = 122.0;
+    let row2_h = 116.0;
     let pw = (CONTENT_W - 10.0) / 2.0;
     // left: weekly balance
-    ctx.glass(PAD, y, pw, row2_h, 18.0, 0.2);
+    ctx.glass(PAD, y, pw, row2_h, 20.0, 0.2);
     ctx.text(
-        "Weekly Balance",
+        "Weekly balance",
         PAD + 12.0,
         y + 20.0,
-        11.0,
+        13.0,
         true,
-        col(C_MUTED, 0.95),
+        col(C_WHITE, 0.92),
     );
     let bars_reveal = p.anim.view_progress(820, p.now);
     let bar_w_max = pw - 12.0 - 16.0 - 10.0;
     for i in 0..7 {
-        let ry = y + 30.0 + i as f32 * 12.5;
+        let ry = y + 29.0 + i as f32 * 11.8;
         ctx.text(
             WEEKDAY_LETTERS[i],
             PAD + 12.0,
@@ -942,14 +931,14 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     }
     // right: relapse-risk radar
     let rx = PAD + pw + 10.0;
-    ctx.glass(rx, y, pw, row2_h, 18.0, 0.2);
+    ctx.glass(rx, y, pw, row2_h, 20.0, 0.2);
     ctx.text(
-        "Relapse Risk",
+        "Relapse risk",
         rx + 12.0,
         y + 20.0,
-        11.0,
+        13.0,
         true,
-        col(C_MUTED, 0.95),
+        col(C_WHITE, 0.92),
     );
     ctx.text_right(
         if all_time { "All time" } else { &s.heat_label },
@@ -960,8 +949,8 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         col(C_MUTED, 0.75),
     );
     let rcx = rx + pw / 2.0;
-    let rcy = y + 72.0;
-    let rr_max = 36.0f32;
+    let rcy = y + 69.0;
+    let rr_max = 33.0f32;
     let grow = p.anim.view_progress(1100, p.now);
     for f in [0.33f32, 0.66, 1.0] {
         let pts: Vec<(f32, f32)> = (0..7)
@@ -1003,16 +992,16 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             col(C_MUTED, 0.85),
         );
     }
-    y += row2_h + 12.0;
+    y += row2_h + 10.0;
 
     // ---- streak momentum ----
-    let mom_h = 68.0;
-    ctx.glass(PAD, y, CONTENT_W, mom_h, 18.0, 0.2);
+    let mom_h = 64.0;
+    ctx.glass(PAD, y, CONTENT_W, mom_h, 20.0, 0.2);
     section_title(
         ctx,
         PAD + 14.0,
         y + 6.0,
-        "Streak Momentum",
+        "Streak momentum",
         Some(if all_time {
             "Last 32 days"
         } else {
@@ -1042,16 +1031,16 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         ctx.fill_circle(fx, fy, 2.6, c);
         prev = Some((fx, fy));
     }
-    y += mom_h + 12.0;
+    y += mom_h + 10.0;
 
     // ---- consistency map ----
-    let heat_h = 96.0;
-    ctx.glass(PAD, y, CONTENT_W, heat_h, 18.0, 0.2);
+    let heat_h = 92.0;
+    ctx.glass(PAD, y, CONTENT_W, heat_h, 20.0, 0.2);
     section_title(
         ctx,
         PAD + 14.0,
         y + 6.0,
-        "Consistency Map",
+        "Consistency map",
         Some(&s.heat_label),
     );
     let cols = if all_time { 8usize } else { 7usize };
@@ -1066,71 +1055,73 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         let cx0 = PAD + 14.0 + (i % cols) as f32 * (cw + gap);
         let cy0 = hy + (i / cols) as f32 * (ch + gap);
         let fill = if cell.state.is_empty() {
-            col((51, 66, 97), 0.30)
+            col(C_WHITE, 0.07)
         } else {
             col(crate::model::state_rgb(cell.state), 0.85)
         };
         ctx.fill_rr(cx0, cy0, cw, ch, 3.5, fill);
     }
-    y += heat_h + 12.0;
+    y += heat_h + 10.0;
 
     // ---- best run / vulnerability cards ----
     let card_w = (CONTENT_W - 8.0) / 2.0;
-    let card_h = 56.0;
+    let card_h = 64.0;
     let sub_mode = if all_time { "all time" } else { "this month" };
-    // best run — sublabel on its own line so long values can never collide with it
-    ctx.glass(PAD, y, card_w, card_h, 16.0, 0.22);
+    // best run / vulnerability — stacked label → value → caption, left-aligned.
+    // The caption sits under the value (never beside it), so no value length
+    // can ever collide with it.
+    ctx.glass(PAD, y, card_w, card_h, 18.0, 0.22);
     ctx.text(
-        "BEST RUN",
-        PAD + 12.0,
-        y + 15.0,
-        9.0,
+        "Best run",
+        PAD + 14.0,
+        y + 19.0,
+        12.0,
         true,
         col(C_MINT, 1.0),
     );
     ctx.text(
         &format!("{} days", s.best),
-        PAD + 12.0,
-        y + 37.0,
-        19.0,
+        PAD + 14.0,
+        y + 42.0,
+        20.0,
         true,
         col(C_WHITE, 1.0),
     );
-    ctx.text_right(
+    ctx.text(
         sub_mode,
-        PAD + card_w - 12.0,
-        y + 51.0,
-        9.0,
+        PAD + 14.0,
+        y + 56.0,
+        10.0,
         false,
-        col(C_MUTED, 0.8),
+        col(C_MUTED, 0.7),
     );
     // vulnerability
     let vx = PAD + card_w + 8.0;
-    ctx.glass(vx, y, card_w, card_h, 16.0, 0.22);
+    ctx.glass(vx, y, card_w, card_h, 18.0, 0.22);
     ctx.text(
-        "VULNERABILITY",
-        vx + 12.0,
-        y + 15.0,
-        9.0,
+        "Vulnerability",
+        vx + 14.0,
+        y + 19.0,
+        12.0,
         true,
         col(C_CORAL, 1.0),
     );
-    let vsize = if s.vulnerable.len() > 6 { 16.0 } else { 19.0 };
+    let vsize = if s.vulnerable.len() > 6 { 17.0 } else { 20.0 };
     ctx.text(
         &s.vulnerable,
-        vx + 12.0,
-        y + 37.0,
+        vx + 14.0,
+        y + 42.0,
         vsize,
         true,
         col(C_WHITE, 1.0),
     );
-    ctx.text_right(
-        "highest risk",
-        vx + card_w - 12.0,
-        y + 51.0,
-        9.0,
+    ctx.text(
+        "Highest risk",
+        vx + 14.0,
+        y + 56.0,
+        10.0,
         false,
-        col(C_MUTED, 0.8),
+        col(C_MUTED, 0.7),
     );
 }
 
@@ -1154,16 +1145,18 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     let sweep = p.anim.view_progress(1400, p.now) * pct * 359.9;
     ctx.stroke_arc(cx, cy, 92.0, -90.0, sweep, col(C_MINT, 1.0), 7.0);
 
-    // hexagon (gradient-ish segmented stroke, dark glass face)
+    // hexagon (gradient-ish segmented stroke, white face) — settles in with a
+    // small rotational spring on entry, unique to this widget.
     let hex_r = 66.0;
+    let rot = -24.0 * (1.0 - ease_out_back(p.anim.p(p.anim.view_start, 1400, p.now)));
     let hex_pts: Vec<(f32, f32)> = (0..6)
         .map(|k| {
-            let a = (-90.0 + 60.0 * k as f32).to_radians();
+            let a = (-90.0 + rot + 60.0 * k as f32).to_radians();
             (cx + hex_r * a.cos(), cy + hex_r * a.sin())
         })
         .collect();
     let face = ctx.poly_path(&hex_pts, true);
-    ctx.fill(&face, col((16, 22, 34), 0.82));
+    ctx.fill(&face, col(C_WHITE, 0.92));
     let grad_stops: [(u8, u8, u8); 3] = [C_MINT, (0x4a, 0x8c, 0xff), (0xb0, 0x6b, 0xff)];
     for k in 0..6 {
         let a = hex_pts[k];
@@ -1189,7 +1182,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         cy + 14.0,
         48.0,
         true,
-        col(C_WHITE, 1.0),
+        col((28, 28, 30), 1.0),
     );
     ctx.text_cx(
         "D A Y   S T R E A K",
@@ -1197,7 +1190,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         cy + 32.0,
         9.0,
         false,
-        col(C_MUTED, 0.9),
+        col((60, 60, 67), 0.75),
     );
 
     let headline = if streak >= 30 {
@@ -1321,34 +1314,24 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
     let y = DOCK_Y;
     let w = LOGICAL_W - 2.0 * x;
     let h = 52.0;
-    ctx.glass(x, y, w, h, 20.0, 0.30);
+    ctx.glass(x, y, w, h, 24.0, 0.30);
     let inner_w = w - 10.0;
     let pill_w = inner_w / 3.0;
     let frac = p.anim.tab_fraction(p.now, p.tab);
     let pill_x = x + 5.0 + frac * pill_w;
+    // Raised white pill (iOS segmented style) with a soft fake shadow.
+    let shadow = ctx.rr_path(pill_x, y + 7.0, pill_w, h - 10.0, 16.0);
+    ctx.fill(&shadow, col((0, 0, 0), 0.35));
     let path = ctx.rr_path(pill_x, y + 5.0, pill_w, h - 10.0, 16.0);
-    ctx.fill_grad_h(
-        &path,
-        pill_x,
-        y,
-        pill_w,
-        &[(0.0, col(C_MINT, 1.0)), (1.0, col(C_MINT2, 1.0))],
-    );
-    let sheen = ctx.rr_path(pill_x + 1.0, y + 6.0, pill_w - 2.0, (h - 10.0) * 0.5, 15.0);
-    ctx.fill_grad_v(
-        &sheen,
-        pill_x,
-        y + 5.0,
-        (h - 10.0) * 0.5,
-        &[(0.0, col(C_WHITE, 0.42)), (1.0, col(C_WHITE, 0.0))],
-    );
+    ctx.fill(&path, col(C_WHITE, 0.96));
+    ctx.stroke(&path, col((0, 0, 0), 0.08), 1.0);
 
     let labels = ["Calendar", "Insights", "Milestones"];
     for i in 0..3 {
         let sx = x + 5.0 + i as f32 * pill_w;
         let on = p.tab == i;
         let tc = if on {
-            col(C_DARK, 1.0)
+            col((28, 28, 30), 1.0)
         } else {
             col(C_MUTED, 0.95)
         };

@@ -124,11 +124,12 @@ pub fn next_state(cur: &str) -> &'static str {
 }
 
 pub fn state_rgb(st: &str) -> (u8, u8, u8) {
+    // Apple system colors (dark-mode variants), matching render.rs.
     match st {
-        "clean" => (0x5d, 0xf2, 0xb0),
-        "edge" => (0xff, 0xb4, 0x50),
-        "relapse" => (0xff, 0x64, 0x78),
-        _ => (0xe8, 0xec, 0xf4),
+        "clean" => (0x30, 0xc7, 0x59),
+        "edge" => (0xff, 0x9f, 0x0a),
+        "relapse" => (0xff, 0x45, 0x3a),
+        _ => (0xc7, 0xc7, 0xcc),
     }
 }
 
