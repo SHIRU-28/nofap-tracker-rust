@@ -899,7 +899,11 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         let is_today = date == p.today;
         let cx = dx + slot / 2.0;
         let cy = week_y + week_h / 2.0;
-        let dsz = dot_d; // all dots equal; today emphasized by ring+fill only
+        // Uniform radius for ALL seven dots (no today size branch): today
+        // is emphasized only by its white ring + state fill. The ring is
+        // inset by half the stroke-width difference so every dot's OUTER
+        // diameter (dot_d + 0.75) is identical, ring included.
+        let dot_r = dot_d / 2.0;
         let fill = if st.is_empty() {
             // inactive dark chip (plasmoid), today is a white chip
             if is_today {
@@ -910,18 +914,12 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         } else {
             col(crystal_rgb(st), 1.0)
         };
-        ctx.fill_circle(cx, cy, dsz / 2.0, fill);
-        ctx.stroke_circle(
-            cx,
-            cy,
-            dsz / 2.0,
-            if is_today {
-                col(C_WHITE, 1.0)
-            } else {
-                col(C_WHITE, 0.32)
-            },
-            if is_today { 2.0 } else { 0.75 },
-        );
+        ctx.fill_circle(cx, cy, dot_r, fill);
+        if is_today {
+            ctx.stroke_circle(cx, cy, dot_r - 0.625, col(C_WHITE, 1.0), 2.0);
+        } else {
+            ctx.stroke_circle(cx, cy, dot_r, col(C_WHITE, 0.32), 0.75);
+        }
         let tc = col(C_WHITE, 1.0);
         ctx.text_cx(WEEKDAY_LETTERS[i as usize], cx, cy + 3.5, 10.0, false, tc);
         ctx.hit(
