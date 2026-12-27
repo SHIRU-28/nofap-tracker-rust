@@ -3,11 +3,14 @@
 //! entry point `pub fn run(opts: &crate::core::RunOptions)`.
 //!
 //! - Linux: `linux` (sctk layer-shell) — implemented.
-//! - Windows/macOS: `windows` / `macos` — cfg-gated stubs for Task 2, which
-//!   fills them with the shared winit+softbuffer backend.
+//! - Windows/macOS: `windows` / `macos` — thin wrappers over the shared
+//!   `winit_soft` backend (winit + softbuffer, CPU-presented).
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub mod winit_soft;
 
 #[cfg(target_os = "windows")]
 pub mod windows;

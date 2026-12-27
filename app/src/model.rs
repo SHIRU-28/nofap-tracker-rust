@@ -216,18 +216,14 @@ impl SimpleDate {
     }
 }
 
-/// Local today via libc localtime_r (tm_mon is already 0-indexed).
+/// Local today via chrono (portable across Linux/Windows/macOS).
 pub fn today_local() -> SimpleDate {
-    unsafe {
-        let mut t: libc::time_t = 0;
-        libc::time(&mut t);
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
-        SimpleDate {
-            y: tm.tm_year + 1900,
-            m0: tm.tm_mon as u32,
-            d: tm.tm_mday as u32,
-        }
+    use chrono::Datelike;
+    let now = chrono::Local::now();
+    SimpleDate {
+        y: now.year(),
+        m0: now.month() - 1,
+        d: now.day(),
     }
 }
 

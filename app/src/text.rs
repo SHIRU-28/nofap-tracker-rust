@@ -14,26 +14,60 @@ type GlyphKey = (char, u32, bool);
 type Glyph = (f32, i32, i32, u32, u32, Vec<u8>);
 
 const REGULAR_CANDIDATES: &[&str] = &[
+    // Linux
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    // Windows
+    r"C:\Windows\Fonts\segoeui.ttf",
+    r"C:\Windows\Fonts\arial.ttf",
+    // macOS (.ttc collections such as HelveticaNeue.ttc are NOT listed:
+    // ab_glyph's FontArc cannot parse a font collection directly)
+    "/System/Library/Fonts/SFNS.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
 ];
 const BOLD_CANDIDATES: &[&str] = &[
+    // Linux
     "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/noto/NotoSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    // Windows
+    r"C:\Windows\Fonts\segoeuib.ttf",
+    r"C:\Windows\Fonts\arialbd.ttf",
+    // macOS
+    "/System/Library/Fonts/SFNS.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/Library/Fonts/Arial Bold.ttf",
+    "/Library/Fonts/Arial.ttf",
 ];
 
-fn load_font(candidates: &[&str]) -> Result<FontArc, String> {
+// Embedded last-resort fallback (DejaVu; license in
+// assets/fonts/LICENSE-DejaVu.txt). System candidates are tried first;
+// the embedded font is used only when no system candidate loads.
+static EMBEDDED_REGULAR: &[u8] = include_bytes!("../assets/fonts/DejaVuSans.ttf");
+static EMBEDDED_BOLD: &[u8] = include_bytes!("../assets/fonts/DejaVuSans-Bold.ttf");
+
+fn load_font(candidates: &[&str], embedded: &[u8]) -> Result<FontArc, String> {
     for p in candidates {
         if Path::new(p).exists() {
-            let bytes = std::fs::read(p).map_err(|e| format!("read {p}: {e}"))?;
-            return FontArc::try_from_vec(bytes).map_err(|e| format!("parse font {p}: {e:?}"));
+            // A candidate that exists but fails to parse (e.g. a .ttc
+            // collection or an outline-only font) falls through to the
+            // next candidate / embedded fallback instead of aborting.
+            match std::fs::read(p) {
+                Ok(bytes) => {
+                    if let Ok(font) = FontArc::try_from_vec(bytes) {
+                        return Ok(font);
+                    }
+                }
+                Err(_) => continue,
+            }
         }
     }
-    Err(format!("no font found in {candidates:?}"))
+    FontArc::try_from_vec(embedded.to_vec())
+        .map_err(|e| format!("parse embedded fallback font: {e:?}"))
 }
 
 pub struct Fonts {
@@ -45,8 +79,8 @@ pub struct Fonts {
 impl Fonts {
     pub fn load() -> Result<Self, String> {
         Ok(Self {
-            regular: load_font(REGULAR_CANDIDATES)?,
-            bold: load_font(BOLD_CANDIDATES)?,
+            regular: load_font(REGULAR_CANDIDATES, EMBEDDED_REGULAR)?,
+            bold: load_font(BOLD_CANDIDATES, EMBEDDED_BOLD)?,
             cache: HashMap::new(),
         })
     }
