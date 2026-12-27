@@ -30,6 +30,12 @@ jobs:
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install Linux build deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev
+
       - name: Test (app/)
         run: cargo test --manifest-path app/Cargo.toml
 
@@ -43,9 +49,16 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install nsis -y
 
+      - name: List built binaries
+        working-directory: app
+        shell: bash
+        run: ls -la target/release/ | head -30
+
       # NOTE: raw-JSON-string config — cargo-packager 0.11.8 fails with
       # "Not a directory" when --config points at a file (verified locally);
       # packages are written flat into the working directory (app/).
+      # Manifest auto-discovery is also broken there (doubled target path),
+      # so the string form is the proven one.
       - name: Package (${{ matrix.formats }})
         working-directory: app
         shell: bash
