@@ -184,7 +184,7 @@ ViewBase {
         QQC2.ScrollBar.vertical.contentItem: Rectangle {
             implicitWidth: 4
             radius: 2
-            color: Qt.rgba(0, 0, 0, 0.2)
+            color: Qt.rgba(1, 1, 1, 0.18)
         }
 
         ColumnLayout {
@@ -195,7 +195,7 @@ ViewBase {
             RowLayout {
                 Layout.fillWidth: true
 
-                Tx { text: "Insights"; font.pixelSize: 28; font.weight: Font.Medium; color: "#1c1c1e" }
+                Tx { text: "Insights"; font.pixelSize: 28; font.weight: Font.Medium; color: "#ffffff" }
                 Item { Layout.fillWidth: true }
 
                 Glass {
@@ -240,7 +240,7 @@ ViewBase {
                                     text: modelData
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
-                                    color: ins.timeMode === index ? "#1c1c1e" : Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                                    color: ins.timeMode === index ? "#1c1c1e" : Qt.rgba(1, 1, 1, 0.62)
                                     Behavior on color { ColorAnimation { duration: 220 } }
                                 }
                                 MouseArea {
@@ -277,16 +277,16 @@ ViewBase {
                         // empty track
                         ctx.beginPath()
                         ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                        ctx.strokeStyle = Qt.rgba(0, 0, 0, 0.10)
+                        ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.12)
                         ctx.lineWidth = 14
                         ctx.stroke()
 
                         if (total <= 0) return
 
                         var segs = [
-                            { val: ins.stats.clean, col: "#34c759" },
-                            { val: ins.stats.edge, col: "#ff9500" },
-                            { val: ins.stats.relapse, col: "#ff3b30" }
+                            { val: ins.stats.clean, col: "#30d158" },
+                            { val: ins.stats.edge, col: "#ffa726" },
+                            { val: ins.stats.relapse, col: "#ff6961" }
                         ]
                         var start = -Math.PI / 2
                         var gap = 0.045
@@ -317,7 +317,7 @@ ViewBase {
                         suffix: "%"
                         font.pixelSize: 36
                         font.weight: Font.Medium
-                        color: "#1c1c1e"
+                        color: "#ffffff"
                     }
                     Tx {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -325,7 +325,7 @@ ViewBase {
                         font.pixelSize: 10
                         font.weight: Font.Medium
                         font.letterSpacing: 1.5
-                        color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                        color: Qt.rgba(1, 1, 1, 0.62)
                     }
                 }
             }
@@ -346,18 +346,18 @@ ViewBase {
                         Layout.fillWidth: true
                         spacing: 8
 
-                        Tx { text: "Weekly balance"; font.pixelSize: 13; font.weight: Font.Medium; color: "#1c1c1e" }
+                        Tx { text: "Weekly balance"; font.pixelSize: 13; font.weight: Font.Medium; color: "#ffffff" }
                         Item { Layout.fillWidth: true }
                         Repeater {
                             model: [
-                                { label: "Clean", col: "#34c759" },
-                                { label: "Edge", col: "#ff9500" },
-                                { label: "Relapse", col: "#ff3b30" }
+                                { label: "Clean", col: "#30d158" },
+                                { label: "Edge", col: "#ffa726" },
+                                { label: "Relapse", col: "#ff6961" }
                             ]
                             Row {
                                 spacing: 4
                                 Rectangle { width: 6; height: 6; radius: 3; color: modelData.col; anchors.verticalCenter: parent.verticalCenter }
-                                Tx { text: modelData.label; font.pixelSize: 9; color: Qt.rgba(0.235, 0.235, 0.263, 0.72); anchors.verticalCenter: parent.verticalCenter }
+                                Tx { text: modelData.label; font.pixelSize: 9; color: Qt.rgba(1, 1, 1, 0.62); anchors.verticalCenter: parent.verticalCenter }
                             }
                         }
                     }
@@ -392,13 +392,13 @@ ViewBase {
                                     else ctx.lineTo(px, py)
                                 }
                                 ctx.closePath()
-                                ctx.strokeStyle = Qt.rgba(0, 0, 0, ri === rings.length - 1 ? 0.14 : 0.08)
+                                ctx.strokeStyle = Qt.rgba(1, 1, 1, ri === rings.length - 1 ? 0.14 : 0.08)
                                 ctx.lineWidth = 1
                                 ctx.stroke()
                             }
 
                             // axes
-                            ctx.strokeStyle = Qt.rgba(0, 0, 0, 0.08)
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.10)
                             for (i = 0; i < 7; i++) {
                                 a = (i / 7) * Math.PI * 2 - Math.PI / 2
                                 ctx.beginPath()
@@ -428,13 +428,13 @@ ViewBase {
                                 ctx.stroke()
                             }
 
-                            drawPoly(ins.stats.radarRelapse, "#ff3b30", Qt.rgba(1, 0.23, 0.23, 0.18))
-                            drawPoly(ins.stats.radarEdge, "#ff9500", Qt.rgba(1, 0.62, 0.04, 0.14))
-                            drawPoly(ins.stats.radarClean, "#34c759", Qt.rgba(0.20, 0.78, 0.35, 0.22))
+                            drawPoly(ins.stats.radarRelapse, "#ff6961", Qt.rgba(1, 0.23, 0.23, 0.18))
+                            drawPoly(ins.stats.radarEdge, "#ffa726", Qt.rgba(1, 0.62, 0.04, 0.14))
+                            drawPoly(ins.stats.radarClean, "#30d158", Qt.rgba(0.20, 0.78, 0.35, 0.22))
 
                             // weekday initials
                             ctx.font = "bold 9px sans-serif"
-                            ctx.fillStyle = Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                            ctx.fillStyle = Qt.rgba(1, 1, 1, 0.62)
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
                             for (i = 0; i < 7; i++) {
@@ -460,12 +460,12 @@ ViewBase {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Tx { text: "Relapse risk"; font.pixelSize: 13; font.weight: Font.Medium; color: "#1c1c1e" }
+                        Tx { text: "Relapse risk"; font.pixelSize: 13; font.weight: Font.Medium; color: "#ffffff" }
                         Item { Layout.fillWidth: true }
                         Tx {
                             text: ins.timeMode === 1 ? "All time" : ins.stats.heatLabel
                             font.pixelSize: 10
-                            color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                            color: Qt.rgba(1, 1, 1, 0.62)
                         }
                     }
 
@@ -484,7 +484,7 @@ ViewBase {
                                     text: modelData
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
-                                    color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                                    color: Qt.rgba(1, 1, 1, 0.62)
                                     Layout.preferredWidth: 26
                                 }
 
@@ -492,12 +492,12 @@ ViewBase {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 6
                                     radius: 3
-                                    color: Qt.rgba(0, 0, 0, 0.05)
+                                    color: Qt.rgba(1, 1, 1, 0.10)
 
                                     Rectangle {
                                         height: 6
                                         radius: 3
-                                        color: "#ff3b30"
+                                        color: "#ff6961"
                                         width: parent.width * (ins.stats.radarRelapse[index] / ins.stats.relapseMax) * ins.barsGrow
                                     }
                                 }
@@ -505,7 +505,7 @@ ViewBase {
                                 Tx {
                                     text: ins.stats.radarRelapse[index]
                                     font.pixelSize: 10
-                                    color: "#1c1c1e"
+                                    color: "#ffffff"
                                     Layout.preferredWidth: 14
                                     horizontalAlignment: Text.AlignRight
                                 }
@@ -529,12 +529,12 @@ ViewBase {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Tx { text: "Streak momentum"; font.pixelSize: 13; font.weight: Font.Medium; color: "#1c1c1e" }
+                        Tx { text: "Streak momentum"; font.pixelSize: 13; font.weight: Font.Medium; color: "#ffffff" }
                         Item { Layout.fillWidth: true }
                         Tx {
                             text: ins.timeMode === 1 ? "Last 32 days" : ins.stats.heatLabel
                             font.pixelSize: 10
-                            color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                            color: Qt.rgba(1, 1, 1, 0.62)
                         }
                     }
 
@@ -554,7 +554,7 @@ ViewBase {
                             var midY = height / 2
 
                             // zero baseline
-                            ctx.strokeStyle = Qt.rgba(0, 0, 0, 0.10)
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.12)
                             ctx.lineWidth = 1
                             for (var gx = 0; gx < width; gx += 9) {
                                 ctx.beginPath()
@@ -574,7 +574,7 @@ ViewBase {
                                 if (i === 0) ctx.moveTo(0, y)
                                 else ctx.lineTo(i * stepX, y)
                             }
-                            ctx.strokeStyle = "#34c759"
+                            ctx.strokeStyle = "#30d158"
                             ctx.lineWidth = 2.5
                             ctx.lineJoin = "round"
                             ctx.lineCap = "round"
@@ -609,9 +609,9 @@ ViewBase {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Tx { text: "Consistency map"; font.pixelSize: 13; font.weight: Font.Medium; color: "#1c1c1e" }
+                        Tx { text: "Consistency map"; font.pixelSize: 13; font.weight: Font.Medium; color: "#ffffff" }
                         Item { Layout.fillWidth: true }
-                        Tx { text: ins.stats.heatLabel; font.pixelSize: 10; color: Qt.rgba(0.235, 0.235, 0.263, 0.72) }
+                        Tx { text: ins.stats.heatLabel; font.pixelSize: 10; color: Qt.rgba(1, 1, 1, 0.62) }
                     }
 
                     Grid {
@@ -630,12 +630,12 @@ ViewBase {
                                 width: Math.max(8, (heatGrid.width - 15 * 4) / 16)
                                 height: width
                                 radius: 5
-                                color: st === "clean" ? "#34c759"
-                                     : st === "edge" ? "#ff9500"
-                                     : st === "relapse" ? "#ff3b30"
+                                color: st === "clean" ? "#30d158"
+                                     : st === "edge" ? "#ffa726"
+                                     : st === "relapse" ? "#ff6961"
                                      : Qt.rgba(1, 1, 1, 0.12)
                                 border.width: 1
-                                border.color: st === "" ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(0, 0, 0, 0.22)
+                                border.color: st === "" ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.18)
                                 Behavior on color { ColorAnimation { duration: 280 } }
 
                                 Component.onCompleted: cellIn.restart()
@@ -679,18 +679,18 @@ ViewBase {
                         anchors.margins: 14
                         spacing: 2
 
-                        Tx { text: "Best run"; font.pixelSize: 12; font.weight: Font.Medium; color: "#248a3d" }
+                        Tx { text: "Best run"; font.pixelSize: 12; font.weight: Font.Medium; color: "#4be07a" }
                         Counter {
                             id: bestCnt
                             value: ins.stats.best
                             font.pixelSize: 26
                             font.weight: Font.Medium
-                            color: "#1c1c1e"
+                            color: "#ffffff"
                         }
                         Tx {
                             text: (ins.timeMode === 1 ? "all time" : "this month")
                             font.pixelSize: 11
-                            color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                            color: Qt.rgba(1, 1, 1, 0.62)
                         }
                     }
                 }
@@ -706,17 +706,17 @@ ViewBase {
                         anchors.margins: 14
                         spacing: 2
 
-                        Tx { text: "Vulnerability"; font.pixelSize: 12; font.weight: Font.Medium; color: "#d70015" }
+                        Tx { text: "Vulnerability"; font.pixelSize: 12; font.weight: Font.Medium; color: "#ff6961" }
                         Tx {
                             text: ins.stats.vulnerable
                             font.pixelSize: 20
                             font.weight: Font.Medium
-                            color: "#1c1c1e"
+                            color: "#ffffff"
                         }
                         Tx {
                             text: "Highest risk \u00B7 " + (ins.timeMode === 1 ? "all time" : "this month")
                             font.pixelSize: 11
-                            color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                            color: Qt.rgba(1, 1, 1, 0.62)
                         }
                     }
                 }

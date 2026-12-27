@@ -38,7 +38,7 @@ ViewBase {
                 spacing: -2
                 transformOrigin: Item.Left
                 Tx { text: cal.app ? cal.app.monthNames[cal.app.displayMonth] : ""; font.pixelSize: 30; font.weight: Font.Medium }
-                Tx { text: cal.app ? cal.app.displayYear : ""; font.pixelSize: 13; font.weight: Font.Normal; color: Qt.rgba(0.235, 0.235, 0.263, 0.72) }
+                Tx { text: cal.app ? cal.app.displayYear : ""; font.pixelSize: 13; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62) }
             }
             Item { Layout.fillWidth: true }
 
@@ -52,7 +52,7 @@ ViewBase {
                 scale: enabled ? (tma.pressed ? 0.92 : 1) : 0.9
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                Tx { anchors.centerIn: parent; text: "Today"; font.pixelSize: 12; font.weight: Font.Normal; color: "#248a3d" }
+                Tx { anchors.centerIn: parent; text: "Today"; font.pixelSize: 12; font.weight: Font.Normal; color: "#4be07a" }
                 MouseArea { id: tma; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cal.app.goToday() }
             }
             RoundBtn {
@@ -83,7 +83,7 @@ ViewBase {
                         anchors.centerIn: parent
                         text: "SMTWTFS"[index]
                         font.pixelSize: 11; font.weight: Font.Normal; font.letterSpacing: 1
-                        color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                        color: Qt.rgba(1, 1, 1, 0.62)
                     }
                 }
             }
@@ -130,7 +130,7 @@ ViewBase {
             RowLayout {
                 anchors { fill: parent; leftMargin: 16; rightMargin: 12 }
                 spacing: 4
-                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Normal; color: Qt.rgba(0.235, 0.235, 0.263, 0.72) }
+                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62) }
                 Item { Layout.fillWidth: true }
                 Repeater {
                     model: 7
@@ -154,7 +154,7 @@ ViewBase {
                             width: 26; height: 26; radius: 13
                             color: "transparent"
                             border.width: wd.isToday ? 1 : 0
-                            border.color: Qt.rgba(0, 0, 0, 0.15)
+                            border.color: Qt.rgba(1, 1, 1, 0.25)
                         }
 
                         Rectangle {
@@ -165,7 +165,7 @@ ViewBase {
                                    ? (wd.isToday ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.12))
                                    : cal.app.stateColor(wd.st)
                             border.width: wd.isToday ? 2 : 0.5
-                            border.color: wd.isToday ? "#1c1c1e" : Qt.rgba(1, 1, 1, 0.40)
+                            border.color: wd.isToday ? "#ffffff" : Qt.rgba(1, 1, 1, 0.20)
                             scale: ma.pressed ? 0.86 : (ma.containsMouse ? 1.08 : 1)
                             Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 250 } }
@@ -175,7 +175,7 @@ ViewBase {
                                 text: wd.wdLabel
                                 font.pixelSize: 10; font.weight: Font.Medium
                                 color: wd.st === ""
-                                       ? (wd.isToday ? "#1c1c1e" : Qt.rgba(0.235, 0.235, 0.263, 0.72))
+                                       ? (wd.isToday ? "#ffffff" : Qt.rgba(1, 1, 1, 0.62))
                                        : "#ffffff"
                             }
                         }
@@ -204,7 +204,7 @@ ViewBase {
             StatCard { id: sBest;  icon: "\uD83C\uDFC6"; iconColor: "#ff9500"; value: cal.app ? cal.app.bestStreakValue : 0; label: "Best\nstreak" }
             StatCard {
                 id: sMonth
-                icon: "\u2713"; iconColor: "#248a3d"
+                icon: "\u2713"; iconColor: "#4be07a"
                 value: cal.app ? cal.app.monthCleanValue : 0
                 label: cal.app
                        ? ("Clean days\n" + (cal.viewingCurrentMonth ? "this month" : "in " + cal.app.monthNames[cal.app.displayMonth]))

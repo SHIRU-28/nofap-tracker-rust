@@ -14,8 +14,8 @@ Item {
     visible: opacity > 0.01
     enabled: active
 
-    Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    Behavior on x { NumberAnimation { duration: 440; easing.type: Easing.OutQuint } }
-    Behavior on scale { NumberAnimation { duration: 440; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+    Behavior on x { NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+    Behavior on scale { NumberAnimation { duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
     onActiveChanged: if (active) activated()
 }

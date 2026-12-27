@@ -15,7 +15,7 @@ Glass {
     radius: 20
     hi: ma.containsMouse ? 0.30 : 0.20
     tint: ma.containsMouse ? Qt.rgba(0, 0, 0, 0.04) : "transparent"
-    border.color: ma.containsMouse ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(1, 1, 1, 0.30)
+    border.color: ma.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.14)
     scale: ma.containsMouse ? 1.04 : 1
     Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     Behavior on color { ColorAnimation { duration: 220 } }
@@ -49,7 +49,24 @@ Glass {
         text: sc.label
         font.pixelSize: 11
         lineHeight: 0.95
-        color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+        color: Qt.rgba(1, 1, 1, 0.72)
+    }
+
+    // soft breathing outline when this statistic is lit (active streak)
+    Rectangle {
+        anchors.fill: parent
+        radius: sc.radius
+        color: "transparent"
+        border.width: 1.5
+        border.color: Qt.rgba(0.20, 0.78, 0.35, 1.0)
+        visible: sc.lit
+        opacity: 0.15
+        SequentialAnimation on opacity {
+            running: sc.lit
+            loops: Animation.Infinite
+            NumberAnimation { from: 0.15; to: 0.55; duration: 1300; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.55; to: 0.15; duration: 1300; easing.type: Easing.InOutSine }
+        }
     }
 
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true }

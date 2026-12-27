@@ -68,7 +68,7 @@ ViewBase {
 
             Blob {
                 anchors.centerIn: parent
-                tint: "#34c759"; size: 270; alpha: ms.streak >= 3 ? 0.30 : 0.1
+                tint: "#30d158"; size: 270; alpha: ms.streak >= 3 ? 0.30 : 0.1
                 Behavior on alpha { NumberAnimation { duration: 500 } }
             }
 
@@ -80,21 +80,21 @@ ViewBase {
                 layer.samples: 4
 
                 ShapePath {
-                    strokeColor: Qt.rgba(0, 0, 0, 0.08); strokeWidth: 7; fillColor: "transparent"
+                    strokeColor: Qt.rgba(1, 1, 1, 0.12); strokeWidth: 7; fillColor: "transparent"
                     PathAngleArc { centerX: 100; centerY: 100; radiusX: 90; radiusY: 90; startAngle: -90; sweepAngle: 359.9 }
                 }
                 ShapePath {
-                    strokeColor: "#34c759"; strokeWidth: 7; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                    strokeColor: "#30d158"; strokeWidth: 7; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                     PathAngleArc { centerX: 100; centerY: 100; radiusX: 90; radiusY: 90; startAngle: -90; sweepAngle: ms.sweep }
                 }
                 ShapePath {
                     strokeWidth: -1
                     fillGradient: ConicalGradient {
                         centerX: 100; centerY: 100; angle: ms.hexAngle
-                        GradientStop { position: 0.0; color: "#34c759" }
+                        GradientStop { position: 0.0; color: "#30d158" }
                         GradientStop { position: 0.35; color: "#0a84ff" }
                         GradientStop { position: 0.7; color: "#bf5af2" }
-                        GradientStop { position: 1.0; color: "#34c759" }
+                        GradientStop { position: 1.0; color: "#30d158" }
                     }
                     PathPolyline { path: ms.hexPts(66) }
                 }
@@ -136,7 +136,7 @@ ViewBase {
             }
             Tx {
                 anchors.horizontalCenter: parent.horizontalCenter
-                font.pixelSize: 13; font.weight: Font.Normal; color: Qt.rgba(0.235, 0.235, 0.263, 0.72)
+                font.pixelSize: 13; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62)
                 text: ms.streak >= ms.goal ? "Legendary. You did it!" : ms.streak >= Math.round(ms.goal * 2 / 3) ? "Almost there\u2026" : ms.streak > 0 ? "You\u2019re on a roll!" : "Your streak starts today."
             }
         }
@@ -156,7 +156,7 @@ ViewBase {
                     radius: 16
                     hi: got ? 0.24 : 0.14
                     tint: got ? Qt.rgba(0.20, 0.78, 0.35, 0.16) : "transparent"
-                    border.color: got ? Qt.rgba(0.14, 0.54, 0.24, 0.55) : Qt.rgba(0, 0, 0, 0.10)
+                    border.color: got ? Qt.rgba(0.20, 0.78, 0.35, 0.55) : Qt.rgba(1, 1, 1, 0.16)
                     Behavior on tint { ColorAnimation { duration: 300 } }
 
                     Column {
@@ -167,9 +167,9 @@ ViewBase {
                             width: 16; height: 16
                             source: rung.got ? "emblem-ok" : "lock"
                             isMask: true
-                            color: rung.got ? "#248a3d" : Qt.rgba(0.235, 0.235, 0.263, 0.55)
+                            color: rung.got ? "#4be07a" : Qt.rgba(1, 1, 1, 0.55)
                         }
-                        Tx { anchors.horizontalCenter: parent.horizontalCenter; text: modelData + " days"; font.pixelSize: 11; font.weight: Font.Normal; color: rung.got ? "#248a3d" : Qt.rgba(0.235, 0.235, 0.263, 0.72) }
+                        Tx { anchors.horizontalCenter: parent.horizontalCenter; text: modelData + " days"; font.pixelSize: 11; font.weight: Font.Normal; color: rung.got ? "#4be07a" : Qt.rgba(1, 1, 1, 0.62) }
                     }
                     SequentialAnimation {
                         id: rungIn
@@ -197,26 +197,26 @@ ViewBase {
                 anchors { left: parent.left; leftMargin: 16; top: parent.top; topMargin: 13 }
                 spacing: 2
                 Tx { text: "Your goal"; font.pixelSize: 14; font.weight: Font.Normal }
-                Tx { text: "Reach a " + ms.goal + " day streak"; font.pixelSize: 12; font.weight: Font.Normal; color: Qt.rgba(0.235, 0.235, 0.263, 0.72) }
+                Tx { text: "Reach a " + ms.goal + " day streak"; font.pixelSize: 12; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62) }
             }
             Row {
                 anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 10 }
                 spacing: 2
                 Tx { text: Math.min(ms.streak, ms.goal); font.pixelSize: 24; font.weight: Font.Medium }
-                Tx { text: "/ " + ms.goal; font.pixelSize: 14; font.weight: Font.Normal; color: Qt.rgba(0.235, 0.235, 0.263, 0.72); y: 9 }
+                Tx { text: "/ " + ms.goal; font.pixelSize: 14; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62); y: 9 }
             }
             Rectangle {
                 id: track
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 16; rightMargin: 16; bottomMargin: 13 }
                 height: 6; radius: 3
-                color: Qt.rgba(0, 0, 0, 0.08)
+                color: Qt.rgba(1, 1, 1, 0.12)
                 Rectangle {
                     height: parent.height; radius: 3
                     width: parent.width * ms.pct * ms.barGrow
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: "#34c759" }
-                        GradientStop { position: 1; color: "#34c759" }
+                        GradientStop { position: 0; color: "#30d158" }
+                        GradientStop { position: 1; color: "#30d158" }
                     }
                 }
             }

@@ -15,13 +15,13 @@ PlasmoidItem {
 
     // ---------- palette (Liquid Glass light material, Apple system colors) ----------
     readonly property color cBg: "#ffffff"
-    readonly property color cInk: "#1c1c1e"
-    readonly property color cMut: Qt.rgba(60 / 255, 62 / 255, 67 / 255, 0.72)
-    readonly property color cLine: Qt.rgba(0, 0, 0, 0.10)
-    readonly property color cMint: "#34c759"
+    readonly property color cInk: "#ffffff"
+    readonly property color cMut: Qt.rgba(1, 1, 1, 0.80)
+    readonly property color cLine: Qt.rgba(1, 1, 1, 0.14)
+    readonly property color cMint: "#30d158"
     readonly property color cMint2: "#32d74b"
-    readonly property color cCoral: "#ff3b30"
-    readonly property color cAmber: "#ff9500"
+    readonly property color cCoral: "#ff6961"
+    readonly property color cAmber: "#ffa726"
     readonly property int goalDays: Math.max(1, Plasmoid.configuration.goalDays || 30)
 
     // ---------- state ----------
@@ -182,11 +182,11 @@ PlasmoidItem {
         if (st === "relapse") return cCoral
         return cInk
     }
-    // Darker variants for text on the light glass tints.
+    // Bright variants for text on the smoked-glass tints.
     function stateTextColor(st) {
-        if (st === "clean") return "#248a3d"
-        if (st === "edge") return "#b25f00"
-        if (st === "relapse") return "#d70015"
+        if (st === "clean") return "#4be07a"
+        if (st === "edge") return "#ffb340"
+        if (st === "relapse") return "#ff6961"
         return cInk
     }
     function stateTint(st, a) {
@@ -336,7 +336,7 @@ PlasmoidItem {
         Layout.preferredWidth: 380
         Layout.preferredHeight: 620
 
-        Component.onCompleted: { root.fxLayer = fx; cardIn.restart() }
+        Component.onCompleted: { root.fxLayer = fx; cardIn.restart(); sweepIn.restart() }
 
         // entry: card settles in with a soft spring scale/fade
         ParallelAnimation {
@@ -357,7 +357,33 @@ PlasmoidItem {
                 radius: 26
                 hi: 0.30
                 tint: "transparent"
-                border.color: Qt.rgba(1, 1, 1, 0.65)
+                border.color: Qt.rgba(0, 0, 0, 0.28)
+            }
+
+            // liquid light sweep across the glass on entry
+            Rectangle {
+                id: entrySweep
+                width: parent.width * 0.45
+                height: parent.height * 0.5
+                y: parent.height * 0.25
+                x: -width
+                rotation: -14
+                opacity: 0
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0) }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.14) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
+                }
+            }
+
+            SequentialAnimation {
+                id: sweepIn
+                ParallelAnimation {
+                    NumberAnimation { target: entrySweep; property: "x"; from: -entrySweep.width; to: card.width + 40; duration: 1100; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: entrySweep; property: "opacity"; from: 0; to: 0.9; duration: 250; easing.type: Easing.OutCubic }
+                }
+                NumberAnimation { target: entrySweep; property: "opacity"; to: 0; duration: 350; easing.type: Easing.InCubic }
             }
 
             // ===== content =====
@@ -377,7 +403,7 @@ PlasmoidItem {
                 height: 52
                 radius: 24
                 hi: 0.30
-                tint: Qt.rgba(1, 1, 1, 0.30)
+                tint: Qt.rgba(0, 0, 0, 0.24)
 
                 Rectangle {
                     y: 7
@@ -399,8 +425,8 @@ PlasmoidItem {
                     border.color: Qt.rgba(0, 0, 0, 0.08)
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.62) }
-                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0.42) }
+                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.92) }
+                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0.78) }
                     }
                     Behavior on x { NumberAnimation { duration: 540; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
                     Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
@@ -437,8 +463,8 @@ PlasmoidItem {
                             Row {
                                 anchors.centerIn: parent
                                 spacing: 6
-                                scale: tabMa.pressed ? 0.95 : 1
-                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                scale: tabMa.pressed ? 0.94 : (parent.on ? 1.06 : 1)
+                                Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
 
                                 Kirigami.Icon {
                                     width: 16; height: 16
