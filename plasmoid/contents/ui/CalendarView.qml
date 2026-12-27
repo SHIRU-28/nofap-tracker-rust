@@ -38,7 +38,7 @@ ViewBase {
                 spacing: -2
                 transformOrigin: Item.Left
                 Tx { text: cal.app ? cal.app.monthNames[cal.app.displayMonth] : ""; font.pixelSize: 30; font.weight: Font.Medium }
-                Tx { text: cal.app ? cal.app.displayYear : ""; font.pixelSize: 13; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62) }
+                Tx { text: cal.app ? cal.app.displayYear : ""; font.pixelSize: 13; font.weight: Font.Normal; color: "#ffffff" }
             }
             Item { Layout.fillWidth: true }
 
@@ -46,6 +46,7 @@ ViewBase {
                 id: todayBtn
                 enabled: cal.app ? !cal.viewingCurrentMonth : false
                 implicitWidth: 56; implicitHeight: 34; radius: 17
+                border.width: 1
                 opacity: enabled ? 1 : 0
                 tint: Qt.rgba(0.20, 0.78, 0.35, 0.16)
                 border.color: Qt.rgba(0.20, 0.78, 0.35, 0.55)
@@ -82,8 +83,8 @@ ViewBase {
                         id: wdTx
                         anchors.centerIn: parent
                         text: "SMTWTFS"[index]
-                        font.pixelSize: 11; font.weight: Font.Normal; font.letterSpacing: 1
-                        color: Qt.rgba(1, 1, 1, 0.62)
+                        font.pixelSize: 11; font.weight: Font.Medium; font.letterSpacing: 1
+                        color: "#ffffff"
                     }
                 }
             }
@@ -130,7 +131,7 @@ ViewBase {
             RowLayout {
                 anchors { fill: parent; leftMargin: 16; rightMargin: 12 }
                 spacing: 4
-                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Normal; color: Qt.rgba(1, 1, 1, 0.62) }
+                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Normal; color: "#ffffff" }
                 Item { Layout.fillWidth: true }
                 Repeater {
                     model: 7
@@ -162,10 +163,10 @@ ViewBase {
                             anchors.centerIn: parent
                             width: 24; height: 24; radius: 12
                             color: wd.st === ""
-                                   ? (wd.isToday ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.12))
+                                   ? (wd.isToday ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0, 0, 0, 0.20))
                                    : cal.app.stateColor(wd.st)
                             border.width: wd.isToday ? 2 : 0.5
-                            border.color: wd.isToday ? "#ffffff" : Qt.rgba(1, 1, 1, 0.20)
+                            border.color: wd.isToday ? "#ffffff" : Qt.rgba(1, 1, 1, 0.32)
                             scale: ma.pressed ? 0.86 : (ma.containsMouse ? 1.08 : 1)
                             Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 250 } }
@@ -174,9 +175,7 @@ ViewBase {
                                 anchors.centerIn: parent
                                 text: wd.wdLabel
                                 font.pixelSize: 10; font.weight: Font.Medium
-                                color: wd.st === ""
-                                       ? (wd.isToday ? "#ffffff" : Qt.rgba(1, 1, 1, 0.62))
-                                       : "#ffffff"
+                                color: "#ffffff"
                             }
                         }
 

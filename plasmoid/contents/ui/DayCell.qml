@@ -36,11 +36,11 @@ Item {
             anchors.fill: parent
             radius: 12
             color: cell.dayState === ""
-                   ? (ma.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.16))
-                   : (cell.app ? cell.app.stateTint(cell.dayState, ma.containsMouse ? 0.32 : 0.24) : "transparent")
+                   ? (ma.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.13))
+                   : (cell.app ? cell.app.stateTint(cell.dayState, ma.containsMouse ? 0.52 : 0.45) : "transparent")
             border.width: cell.isToday ? 2 : 1
             border.color: cell.isToday ? "#34c759"
-                          : (cell.dayState === "" || !cell.app ? Qt.rgba(1, 1, 1, 0.16) : cell.app.stateTint(cell.dayState, 0.45))
+                          : (cell.dayState === "" || !cell.app ? Qt.rgba(1, 1, 1, 0.32) : cell.app.stateTint(cell.dayState, 0.68))
             scale: ma.pressed ? 0.9 : (ma.containsMouse ? 1.07 : 1)
             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
             Behavior on color { ColorAnimation { duration: 220 } }
@@ -61,14 +61,14 @@ Item {
                 text: cell.dayNum
                 font.pixelSize: 14
                 font.weight: cell.dayState !== "" ? Font.Medium : Font.Normal
-                color: cell.dayState === "" || !cell.app ? Qt.rgba(1, 1, 1, 0.85) : cell.app.stateTextColor(cell.dayState)
+                color: cell.dayState === "" || !cell.app ? Qt.rgba(1, 1, 1, 0.9) : "#ffffff"
             }
             Tx {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
                 text: cell.app ? (cell.app.stateMarks[cell.dayState] || "") : ""
                 font.pixelSize: 8
                 opacity: 0.85
-                color: cell.app ? cell.app.stateTextColor(cell.dayState) : "#1c1c1e"
+                color: "#ffffff"
             }
 
             MouseArea {

@@ -16,7 +16,7 @@ PlasmoidItem {
     // ---------- palette (Liquid Glass light material, Apple system colors) ----------
     readonly property color cBg: "#ffffff"
     readonly property color cInk: "#ffffff"
-    readonly property color cMut: Qt.rgba(1, 1, 1, 0.80)
+    readonly property color cMut: Qt.rgba(1, 1, 1, 0.92)
     readonly property color cLine: Qt.rgba(1, 1, 1, 0.14)
     readonly property color cMint: "#30d158"
     readonly property color cMint2: "#32d74b"
@@ -182,7 +182,7 @@ PlasmoidItem {
         if (st === "relapse") return cCoral
         return cInk
     }
-    // Bright variants for text on the smoked-glass tints.
+    // Bright variants for text on the crystal tints.
     function stateTextColor(st) {
         if (st === "clean") return "#4be07a"
         if (st === "edge") return "#ffb340"
@@ -351,13 +351,14 @@ PlasmoidItem {
             transformOrigin: Item.Center
             opacity: 0
 
-            // smoky glass — mostly opaque so the widget reads, still faintly see-through
+            // crystal-clear glass panel — transparent, defined by its specular rim
             Glass {
                 anchors.fill: parent
                 radius: 26
-                hi: 0.30
+                hi: 0.38
+                rim: 1.15
+                dim: 0.28
                 tint: "transparent"
-                border.color: Qt.rgba(0, 0, 0, 0.28)
             }
 
             // liquid light sweep across the glass on entry
@@ -402,8 +403,10 @@ PlasmoidItem {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
                 height: 52
                 radius: 24
-                hi: 0.30
-                tint: Qt.rgba(0, 0, 0, 0.24)
+                hi: 0.38
+                rim: 1.3
+                dim: 0.30
+                tint: "transparent"
 
                 Rectangle {
                     y: 7
@@ -411,7 +414,7 @@ PlasmoidItem {
                     width: pill.width
                     height: pill.height
                     radius: 16
-                    color: Qt.rgba(0, 0, 0, 0.18)
+                    color: Qt.rgba(0, 0, 0, 0.14)
                 }
 
                 Rectangle {
@@ -422,7 +425,7 @@ PlasmoidItem {
                     radius: 16
                     x: 5 + root.tab * width
                     border.width: 1
-                    border.color: Qt.rgba(0, 0, 0, 0.08)
+                    border.color: Qt.rgba(1, 1, 1, 0.45)
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.92) }
@@ -456,7 +459,7 @@ PlasmoidItem {
                                 anchors.fill: parent
                                 anchors.margins: 4
                                 radius: 14
-                                color: tabMa.containsMouse && !parent.on ? Qt.rgba(0, 0, 0, 0.05) : "transparent"
+                                color: tabMa.containsMouse && !parent.on ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
                                 Behavior on color { ColorAnimation { duration: 180 } }
                             }
 
@@ -480,6 +483,7 @@ PlasmoidItem {
                                     font.pixelSize: 12
                                     font.weight: Font.Normal
                                     color: parent.parent.on ? "#1c1c1e" : root.cMut
+                                    halo: !parent.parent.on
                                     anchors.verticalCenter: parent.verticalCenter
                                     Behavior on color { ColorAnimation { duration: 250 } }
                                 }

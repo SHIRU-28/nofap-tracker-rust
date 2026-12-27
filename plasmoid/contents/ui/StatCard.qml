@@ -14,12 +14,11 @@ Glass {
     Layout.preferredHeight: 94
     radius: 20
     hi: ma.containsMouse ? 0.30 : 0.20
-    tint: ma.containsMouse ? Qt.rgba(0, 0, 0, 0.04) : "transparent"
-    border.color: ma.containsMouse ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.14)
+    tint: ma.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
+    rim: ma.containsMouse ? 1.4 : 1.0
     scale: ma.containsMouse ? 1.04 : 1
     Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-    Behavior on color { ColorAnimation { duration: 220 } }
-    Behavior on border.color { ColorAnimation { duration: 220 } }
+    Behavior on rim { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     Behavior on hi { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
     Counter {
@@ -34,6 +33,7 @@ Glass {
         anchors { top: parent.top; right: parent.right; topMargin: 11; rightMargin: 10 }
         width: 28; height: 28; radius: 14
         color: Qt.rgba(sc.iconColor.r, sc.iconColor.g, sc.iconColor.b, 0.16)
+        border.width: 1
         border.color: Qt.rgba(sc.iconColor.r, sc.iconColor.g, sc.iconColor.b, 0.30)
         Tx {
             id: ic
@@ -49,7 +49,7 @@ Glass {
         text: sc.label
         font.pixelSize: 11
         lineHeight: 0.95
-        color: Qt.rgba(1, 1, 1, 0.72)
+        color: Qt.rgba(1, 1, 1, 0.78)
     }
 
     // soft breathing outline when this statistic is lit (active streak)

@@ -206,7 +206,6 @@ ViewBase {
                         radius: 9
                         color: Qt.rgba(0, 0, 0, 0.15)
                         x: modeKnob.x
-                        Behavior on x { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
                     }
 
                     Rectangle {
@@ -217,7 +216,7 @@ ViewBase {
                         radius: 9
                         color: Qt.rgba(1, 1, 1, 0.92)
                         border.width: 1
-                        border.color: Qt.rgba(0, 0, 0, 0.08)
+                        border.color: Qt.rgba(1, 1, 1, 0.5)
                         x: ins.timeMode === 0 ? 3 : 77
                         Behavior on x { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
                     }
@@ -235,7 +234,8 @@ ViewBase {
                                     text: modelData
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
-                                    color: ins.timeMode === index ? "#1c1c1e" : Qt.rgba(1, 1, 1, 0.62)
+                                    color: ins.timeMode === index ? "#1c1c1e" : Qt.rgba(1, 1, 1, 0.9)
+                                    halo: ins.timeMode !== index
                                     Behavior on color { ColorAnimation { duration: 220 } }
                                 }
                                 MouseArea {
@@ -320,7 +320,7 @@ ViewBase {
                         font.pixelSize: 10
                         font.weight: Font.Medium
                         font.letterSpacing: 1.5
-                        color: Qt.rgba(1, 1, 1, 0.62)
+                        color: Qt.rgba(1, 1, 1, 0.9)
                     }
                 }
             }
@@ -352,7 +352,7 @@ ViewBase {
                             Row {
                                 spacing: 4
                                 Rectangle { width: 6; height: 6; radius: 3; color: modelData.col; anchors.verticalCenter: parent.verticalCenter }
-                                Tx { text: modelData.label; font.pixelSize: 9; color: Qt.rgba(1, 1, 1, 0.62); anchors.verticalCenter: parent.verticalCenter }
+                                Tx { text: modelData.label; font.pixelSize: 10; font.weight: Font.Medium; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
                             }
                         }
                     }
@@ -361,6 +361,8 @@ ViewBase {
                         id: radarCanvas
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
 
                         onPaint: {
                             var ctx = getContext("2d")
@@ -387,13 +389,13 @@ ViewBase {
                                     else ctx.lineTo(px, py)
                                 }
                                 ctx.closePath()
-                                ctx.strokeStyle = Qt.rgba(1, 1, 1, ri === rings.length - 1 ? 0.14 : 0.08)
+                                ctx.strokeStyle = Qt.rgba(1, 1, 1, ri === rings.length - 1 ? 0.20 : 0.12)
                                 ctx.lineWidth = 1
                                 ctx.stroke()
                             }
 
                             // axes
-                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.10)
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.15)
                             for (i = 0; i < 7; i++) {
                                 a = (i / 7) * Math.PI * 2 - Math.PI / 2
                                 ctx.beginPath()
@@ -408,7 +410,7 @@ ViewBase {
                                 ctx.beginPath()
                                 for (var j = 0; j < 7; j++) {
                                     var aa = (j / 7) * Math.PI * 2 - Math.PI / 2
-                                    var val = (data[j] / maxV) * ins.radarGrow
+                                    var val = Math.min(1, (data[j] / maxV) * ins.radarGrow)
                                     var qx = cx + Math.cos(aa) * r * val
                                     var qy = cy + Math.sin(aa) * r * val
                                     if (j === 0) ctx.moveTo(qx, qy)
@@ -428,8 +430,8 @@ ViewBase {
                             drawPoly(ins.stats.radarClean, "#30d158", Qt.rgba(0.20, 0.78, 0.35, 0.22))
 
                             // weekday initials
-                            ctx.font = "bold 9px sans-serif"
-                            ctx.fillStyle = Qt.rgba(1, 1, 1, 0.62)
+                            ctx.font = "bold 11px sans-serif"
+                            ctx.fillStyle = Qt.rgba(1, 1, 1, 0.95)
                             ctx.textAlign = "center"
                             ctx.textBaseline = "middle"
                             for (i = 0; i < 7; i++) {
@@ -460,7 +462,7 @@ ViewBase {
                         Tx {
                             text: ins.timeMode === 1 ? "All time" : ins.stats.heatLabel
                             font.pixelSize: 10
-                            color: Qt.rgba(1, 1, 1, 0.62)
+                            color: Qt.rgba(1, 1, 1, 0.9)
                         }
                     }
 
@@ -479,7 +481,7 @@ ViewBase {
                                     text: modelData
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
-                                    color: Qt.rgba(1, 1, 1, 0.62)
+                                    color: Qt.rgba(1, 1, 1, 0.9)
                                     Layout.preferredWidth: 26
                                 }
 
@@ -529,7 +531,7 @@ ViewBase {
                         Tx {
                             text: ins.timeMode === 1 ? "Last 32 days" : ins.stats.heatLabel
                             font.pixelSize: 10
-                            color: Qt.rgba(1, 1, 1, 0.62)
+                            color: Qt.rgba(1, 1, 1, 0.9)
                         }
                     }
 
@@ -606,7 +608,7 @@ ViewBase {
                         Layout.fillWidth: true
                         Tx { text: "Consistency map"; font.pixelSize: 13; font.weight: Font.Medium; color: "#ffffff" }
                         Item { Layout.fillWidth: true }
-                        Tx { text: ins.stats.heatLabel; font.pixelSize: 10; color: Qt.rgba(1, 1, 1, 0.62) }
+                        Tx { text: ins.stats.heatLabel; font.pixelSize: 10; color: Qt.rgba(1, 1, 1, 0.9) }
                     }
 
                     Grid {
@@ -685,7 +687,7 @@ ViewBase {
                         Tx {
                             text: (ins.timeMode === 1 ? "all time" : "this month")
                             font.pixelSize: 11
-                            color: Qt.rgba(1, 1, 1, 0.62)
+                            color: Qt.rgba(1, 1, 1, 0.9)
                         }
                     }
                 }
@@ -711,7 +713,7 @@ ViewBase {
                         Tx {
                             text: "Highest risk \u00B7 " + (ins.timeMode === 1 ? "all time" : "this month")
                             font.pixelSize: 11
-                            color: Qt.rgba(1, 1, 1, 0.62)
+                            color: Qt.rgba(1, 1, 1, 0.9)
                         }
                     }
                 }
