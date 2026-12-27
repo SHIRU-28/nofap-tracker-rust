@@ -51,7 +51,7 @@ cargo build --release
 ```
 
 The Rust app and the plasmoid share the same marks data format
-(`{"2024-0": {"13": "relapse", …}}`, 0-indexed months).
+(`{"2024-0": {"1": "clean", "2": "relapse"}}`, 0-indexed months).
 
 ## Tests
 

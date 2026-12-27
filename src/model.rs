@@ -2,7 +2,7 @@
 //!
 //! The on-disk marks format is intentionally identical to the original QML
 //! plasmoid so existing data migrates losslessly:
-//! `{ "2024-0": { "13": "relapse", "14": "clean" }, ... }`
+//! `{ "2024-0": { "1": "clean", "2": "relapse" }, ... }`
 //! where the month is 0-indexed (6 = July) and days are unpadded strings.
 //! Statistics replicate the QML `recalc()` / InsightsView logic exactly.
 
