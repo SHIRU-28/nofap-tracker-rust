@@ -239,6 +239,117 @@ impl<'a> Ctx<'a> {
         self.pix
             .stroke_path(path, &p, &st, Transform::identity(), None);
     }
+    /// Vertical-gradient stroke (specular rim in Glass.qml is a gradient ring).
+    fn stroke_grad_v(&mut self, path: &Path, x: f32, y: f32, h: f32, stops: &[(f32, Color)], width: f32) {
+        let shader = LinearGradient::new(
+            self.pt(x, y),
+            self.pt(x, y + h),
+            stops
+                .iter()
+                .map(|(p, c)| GradientStop::new(*p, *c))
+                .collect(),
+            SpreadMode::Pad,
+            Transform::identity(),
+        )
+        .unwrap_or_else(|| Shader::SolidColor(stops[stops.len() - 1].1));
+        let paint = self.paint(shader);
+        let st = Stroke {
+            width: self.v(width),
+            ..Default::default()
+        };
+        self.pix
+            .stroke_path(path, &paint, &st, Transform::identity(), None);
+    }
+    /// Diagonal light sweep (Glass.qml): a rotated stadium band across the
+    /// upper-left (46% wide, 30% tall, x=5%, y=4%, rotation -16deg) with a
+    /// horizontal white gradient peaking at alpha 0.06*opacity in the
+    /// middle, clipped (Sutherland-Hodgman) to the panel rect. Static.
+    fn sweep_band(&mut self, x: f32, y: f32, w: f32, h: f32, opacity: f32) {
+        let bw = w * 0.46;
+        let bh = (h * 0.30).max(8.0);
+        let bx = x + w * 0.05;
+        let by = y + h * 0.04;
+        let (cx, cy) = (bx + bw / 2.0, by + bh / 2.0);
+        let ang = (-16.0f32).to_radians();
+        let (cos, sin) = (ang.cos(), ang.sin());
+        let rot = |lx: f32, ly: f32| -> (f32, f32) {
+            let dx = lx - cx;
+            let dy = ly - cy;
+            (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+        };
+        // stadium outline: straight top/bottom + semicircular ends
+        let r = bh / 2.0;
+        let mut pts: Vec<(f32, f32)> = Vec::new();
+        pts.push(rot(bx + r, by));
+        pts.push(rot(bx + bw - r, by));
+        for i in 1..6 {
+            let a = (-90.0 + i as f32 * 30.0).to_radians();
+            pts.push(rot(bx + bw - r + r * a.cos(), cy + r * a.sin()));
+        }
+        pts.push(rot(bx + bw - r, by + bh));
+        pts.push(rot(bx + r, by + bh));
+        for i in 1..6 {
+            let a = (90.0 + i as f32 * 30.0).to_radians();
+            pts.push(rot(bx + r + r * a.cos(), cy + r * a.sin()));
+        }
+        // clip polygon to panel rect
+        let clip = |poly: Vec<(f32, f32)>, inside: &dyn Fn((f32, f32)) -> bool, intersect: &dyn Fn((f32, f32), (f32, f32)) -> (f32, f32)| -> Vec<(f32, f32)> {
+            let mut out = Vec::new();
+            if poly.is_empty() { return out; }
+            let mut prev = poly[poly.len() - 1];
+            let mut prev_in = inside(prev);
+            for &cur in &poly {
+                let cur_in = inside(cur);
+                if cur_in {
+                    if !prev_in { out.push(intersect(prev, cur)); }
+                    out.push(cur);
+                } else if prev_in {
+                    out.push(intersect(prev, cur));
+                }
+                prev = cur;
+                prev_in = cur_in;
+            }
+            out
+        };
+        let mut poly = pts;
+        poly = clip(poly, &|p| p.0 >= x, &|a, b| {
+            let t = (x - a.0) / (b.0 - a.0).max(0.0001);
+            (x, a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }))
+        });
+        poly = clip(poly, &|p| p.0 <= x + w, &|a, b| {
+            let t = ((x + w) - a.0) / (b.0 - a.0).max(0.0001);
+            ((x + w), a.1 + (b.1 - a.1) * (if (b.0 - a.0).abs() < 0.0001 { 0.0 } else { t }))
+        });
+        poly = clip(poly, &|p| p.1 >= y, &|a, b| {
+            let t = (y - a.1) / (b.1 - a.1).max(0.0001);
+            (a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }), y)
+        });
+        poly = clip(poly, &|p| p.1 <= y + h, &|a, b| {
+            let t = ((y + h) - a.1) / (b.1 - a.1).max(0.0001);
+            (a.0 + (b.0 - a.0) * (if (b.1 - a.1).abs() < 0.0001 { 0.0 } else { t }), y + h)
+        });
+        if poly.len() < 3 {
+            return;
+        }
+        let (gx0, gy0) = rot(bx, cy);
+        let (gx1, gy1) = rot(bx + bw, cy);
+        let shader = LinearGradient::new(
+            self.pt(gx0, gy0),
+            self.pt(gx1, gy1),
+            vec![
+                GradientStop::new(0.0, col(C_WHITE, 0.0)),
+                GradientStop::new(0.5, col(C_WHITE, 0.06 * opacity)),
+                GradientStop::new(1.0, col(C_WHITE, 0.0)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )
+        .unwrap_or_else(|| Shader::SolidColor(col(C_WHITE, 0.0)));
+        let path = self.poly_path(&poly, true);
+        let paint = self.paint(shader);
+        self.pix
+            .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
     fn fill_rr(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, c: Color) {
         let path = self.rr_path(x, y, w, h, r);
         self.fill(&path, c);
@@ -353,16 +464,17 @@ impl<'a> Ctx<'a> {
     /// soft top sheen, specular rim and a faint bottom shade. `hi` is the
     /// sheen intensity passed by callers (typically 0.14..0.30).
     fn glass(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32) {
+        // QML Glass stack (rim=1.0 default for inner cards): dim 0.08
+        // gradient, barely-there white fill, top sheen, diagonal sweep,
+        // bottom shade, specular gradient rim.
         let path = self.rr_path(x, y, w, h, r);
-        // legibility dimming behind the content
         self.fill_grad_v(
             &path,
             x,
             y,
             h,
-            &[(0.0, col((0, 0, 0), 0.077)), (1.0, col((0, 0, 0), 0.14))],
+            &[(0.0, col((0, 0, 0), 0.08 * 0.55)), (1.0, col((0, 0, 0), 0.08))],
         );
-        // clear fill: barely-there white, the background carries through
         let inner = self.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, (r - 1.0).max(0.0));
         self.fill_grad_v(
             &inner,
@@ -370,12 +482,11 @@ impl<'a> Ctx<'a> {
             y,
             h,
             &[
-                (0.0, col(C_WHITE, 0.02 + hi * 0.04)),
+                (0.0, col(C_WHITE, 0.03 + hi * 0.05)),
                 (0.5, col(C_WHITE, 0.01)),
                 (1.0, col(C_WHITE, 0.02)),
             ],
         );
-        // soft top sheen pooling along the upper edge
         let sheen = self.rr_path(
             x + 1.0,
             y + 1.0,
@@ -388,9 +499,14 @@ impl<'a> Ctx<'a> {
             x,
             y,
             h * 0.5,
-            &[(0.0, col(C_WHITE, hi * 0.25)), (1.0, col(C_WHITE, 0.0))],
+            &[
+                (0.0, col(C_WHITE, hi * 0.25)),
+                (0.55, col(C_WHITE, 0.02)),
+                (1.0, col(C_WHITE, 0.0)),
+            ],
         );
-        // faint bottom shading for thickness (static, no animation)
+        // diagonal sweep: full opacity on wide panels, faint on narrow ones
+        self.sweep_band(x, y, w, h, if w > 90.0 { 0.9 } else { 0.35 });
         if h > 20.0 {
             let shade = self.rr_path(x + 1.0, y + h - 13.0, w - 2.0, 12.0, (r - 1.0).max(0.0));
             self.fill_grad_v(
@@ -401,8 +517,19 @@ impl<'a> Ctx<'a> {
                 &[(0.0, col((0, 0, 0), 0.0)), (1.0, col((0, 0, 0), 0.05))],
             );
         }
-        // specular rim
-        self.stroke_rr(x, y, w, h, r, col(C_WHITE, 0.28), 1.0);
+        // specular rim: vertical gradient ring (0.68 -> 0.30 -> 0.18, rim=1.0)
+        self.stroke_grad_v(
+            &path,
+            x,
+            y,
+            h,
+            &[
+                (0.0, col(C_WHITE, 0.68)),
+                (0.4, col(C_WHITE, 0.30)),
+                (1.0, col(C_WHITE, 0.18)),
+            ],
+            1.0,
+        );
     }
     fn glass_tint(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color, hi: f32) {
         self.glass(x, y, w, h, r, hi);
@@ -436,17 +563,17 @@ pub fn draw_widget(
         s: scale.max(0.25),
         hits: Vec::new(),
     };
-    // ---- card background: crystal-clear Liquid Glass (plasmoid) ----
-    // Transparent base (pixmap starts cleared) + legibility dim 0.47
-    // (black gradient 0.26 top -> 0.47 bottom) + barely-there white fill,
-    // top sheen, bottom shade and a bright specular rim.
+    // ---- card background: crystal-clear Liquid Glass (plasmoid Glass.qml,
+    // outer instance hi=0.38 rim=1.15 dim=0.40) ----
+    // Order per QML: rim gradient base, white fill (inset 1), dim, top
+    // sheen (top 50%), diagonal sweep, bottom shade.
     let card = ctx.rr_path(0.0, 0.0, LOGICAL_W, LOGICAL_H, 28.0);
     ctx.fill_grad_v(
         &card,
         0.0,
         0.0,
         LOGICAL_H,
-        &[(0.0, col((0, 0, 0), 0.26)), (1.0, col((0, 0, 0), 0.47))],
+        &[(0.0, col((0, 0, 0), 0.40 * 0.55)), (1.0, col((0, 0, 0), 0.40))],
     );
     let inner = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H - 2.0, 27.0);
     ctx.fill_grad_v(
@@ -455,40 +582,48 @@ pub fn draw_widget(
         0.0,
         LOGICAL_H,
         &[
-            (0.0, col(C_WHITE, 0.035)),
+            (0.0, col(C_WHITE, 0.03 + 0.38 * 0.05)),
             (0.5, col(C_WHITE, 0.01)),
             (1.0, col(C_WHITE, 0.02)),
         ],
     );
-    // top sheen: white alpha ~30/255 -> 0 over the top 45%
-    let sheen = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H * 0.45, 27.0);
+    // soft top sheen over the top 50%: hi*0.25 -> 0.02 at 55% -> 0
+    let sheen = ctx.rr_path(1.0, 1.0, LOGICAL_W - 2.0, LOGICAL_H * 0.5, 27.0);
     ctx.fill_grad_v(
         &sheen,
         0.0,
         0.0,
-        LOGICAL_H * 0.45,
-        &[(0.0, col(C_WHITE, 30.0 / 255.0)), (1.0, col(C_WHITE, 0.0))],
+        LOGICAL_H * 0.5,
+        &[
+            (0.0, col(C_WHITE, 0.38 * 0.25)),
+            (0.55, col(C_WHITE, 0.02)),
+            (1.0, col(C_WHITE, 0.0)),
+        ],
     );
-    // faint bottom shading (static)
-    let shade = ctx.rr_path(1.0, LOGICAL_H - 32.0, LOGICAL_W - 2.0, 31.0, 27.0);
+    // diagonal light sweep across the upper-left (static, clipped)
+    ctx.sweep_band(0.0, 0.0, LOGICAL_W, LOGICAL_H, 0.9);
+    // faint bottom shading: 12px strip, black 0 -> 0.05 (QML)
+    let shade = ctx.rr_path(1.0, LOGICAL_H - 13.0, LOGICAL_W - 2.0, 12.0, 27.0);
     ctx.fill_grad_v(
         &shade,
         0.0,
-        LOGICAL_H - 32.0,
-        31.0,
+        LOGICAL_H - 13.0,
+        12.0,
         &[(0.0, col((0, 0, 0), 0.0)), (1.0, col((0, 0, 0), 0.05))],
     );
-    // specular rim (static alpha 0.5; top edge brighter)
-    ctx.stroke_rr(
+    // specular rim: vertical gradient ring, rim=1.15 (0.78/0.35/0.21)
+    ctx.stroke_grad_v(
+        &card,
         0.0,
         0.0,
-        LOGICAL_W,
         LOGICAL_H,
-        28.0,
-        col(C_WHITE, 0.5),
+        &[
+            (0.0, col(C_WHITE, 0.68 * 1.15)),
+            (0.4, col(C_WHITE, 0.30 * 1.15)),
+            (1.0, col(C_WHITE, 0.18 * 1.15)),
+        ],
         1.0,
     );
-    ctx.line(30.0, 1.0, LOGICAL_W - 30.0, 1.0, col(C_WHITE, 0.85), 1.5);
 
     match p.tab {
         0 => draw_calendar(&mut ctx, p),
@@ -799,13 +934,13 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
 
         let (fill_c, border_c, txt_c) = day_cell_colors(st, hovered, p.clear_mode);
         ctx.fill_rr(x0, y0, w, h, 12.0, with_alpha(fill_c, appear_a));
-        // glass sheen over the top of the cell
-        let sheen_h = h * 0.55;
+        // per-cell glass sheen (DayCell.qml): white alpha at top
+        // (0.20 empty / 0.35 marked) fading to 0 at 60% of cell height.
         let sheen_path = ctx.rr_path(
             x0 + 1.0,
             y0 + 1.0,
             (w - 2.0).max(1.0),
-            sheen_h.max(1.0),
+            (h - 2.0).max(1.0),
             11.0,
         );
         let hi_a = if st.is_empty() { 0.20 } else { 0.35 } * appear_a;
@@ -813,8 +948,12 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             &sheen_path,
             x0,
             y0,
-            sheen_h,
-            &[(0.0, col(C_WHITE, hi_a)), (1.0, col(C_WHITE, 0.0))],
+            h,
+            &[
+                (0.0, col(C_WHITE, hi_a)),
+                (0.6, col(C_WHITE, 0.0)),
+                (1.0, col(C_WHITE, 0.0)),
+            ],
         );
         if is_today {
             ctx.stroke_rr(
@@ -905,11 +1044,11 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         // diameter (dot_d + 0.75) is identical, ring included.
         let dot_r = dot_d / 2.0;
         let fill = if st.is_empty() {
-            // inactive dark chip (plasmoid), today is a white chip
+            // inactive: light chip white a=0.22; today empty: white 0.30
             if is_today {
                 col(C_WHITE, 0.30)
             } else {
-                col((0, 0, 0), 0.20)
+                col(C_WHITE, 0.22)
             }
         } else {
             col(crystal_rgb(st), 1.0)
@@ -1234,9 +1373,6 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             let line_pts: Vec<(f32, f32)> = (0..shown).map(pt).collect();
             let line_path = ctx.poly_path(&line_pts, false);
             ctx.stroke(&line_path, col(C_MINT, 1.0), 2.5);
-            for &(fx, fy) in &line_pts {
-                ctx.fill_circle(fx, fy, 2.0, col(C_MINT, 1.0));
-            }
             }
         }
     }
@@ -1323,11 +1459,15 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     // 36 wedge triangles (center + subdivided hexagon edges) colored by
     // the segment's angle relative to the (rotating) top vertex.
     {
-        let stops: [(f32, (u8, u8, u8)); 4] = [
-            (0.0, (0x30, 0xd1, 0x58)),
-            (0.35, (0x0a, 0x84, 0xff)),
-            (0.7, (0xbf, 0x5a, 0xf2)),
-            (1.0, (0x30, 0xd1, 0x58)),
+        // Orientation matched to the plasmoid reference (settled):
+        // cyan at the TOP vertex, green at the RIGHT vertex, purple at
+        // the bottom / bottom-left, blue at the LEFT vertex.
+        let stops: [(f32, (u8, u8, u8)); 5] = [
+            (0.0, (0x38, 0xb6, 0xff)),
+            (0.25, (0x30, 0xd1, 0x58)),
+            (0.5, (0xbf, 0x5a, 0xf2)),
+            (0.75, (0x0a, 0x84, 0xff)),
+            (1.0, (0x38, 0xb6, 0xff)),
         ];
         let color_at = |t: f32| -> (u8, u8, u8) {
             for w in stops.windows(2) {
@@ -1336,7 +1476,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
                     return lerp_color(w[0].1, w[1].1, f.clamp(0.0, 1.0));
                 }
             }
-            stops[3].1
+            stops[stops.len() - 1].1
         };
         let subdiv = 6usize;
         for k in 0..6 {
@@ -1366,24 +1506,31 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         .collect();
     let face = ctx.poly_path(&face_pts, true);
     ctx.fill(&face, col(C_WHITE, 0.35));
-    // gradient rim strokes on the outer hexagon edges (kept from before)
-    let grad_stops: [(u8, u8, u8); 3] = [C_MINT, (0x4a, 0x8c, 0xff), (0xb0, 0x6b, 0xff)];
-    for k in 0..6 {
-        let a = hex_pts[k];
-        let b = hex_pts[(k + 1) % 6];
-        let t = k as f32 / 5.0;
-        let c1 = t * 2.0;
-        let seg = if c1 < 1.0 {
-            lerp_color(grad_stops[0], grad_stops[1], c1)
-        } else {
-            lerp_color(grad_stops[1], grad_stops[2], c1 - 1.0)
+    // gradient rim strokes: each edge colored by its midpoint angle
+    // on the same conical stops as the fill.
+    {
+        let stops: [(f32, (u8, u8, u8)); 5] = [
+            (0.0, (0x38, 0xb6, 0xff)),
+            (0.25, (0x30, 0xd1, 0x58)),
+            (0.5, (0xbf, 0x5a, 0xf2)),
+            (0.75, (0x0a, 0x84, 0xff)),
+            (1.0, (0x38, 0xb6, 0xff)),
+        ];
+        let color_at = |t: f32| -> (u8, u8, u8) {
+            for w in stops.windows(2) {
+                if t <= w[1].0 {
+                    let f = (t - w[0].0) / (w[1].0 - w[0].0).max(0.001);
+                    return lerp_color(w[0].1, w[1].1, f.clamp(0.0, 1.0));
+                }
+            }
+            stops[stops.len() - 1].1
         };
-        let cc = if k == 5 {
-            lerp_color(grad_stops[2], grad_stops[0], 0.5)
-        } else {
-            seg
-        };
-        ctx.line(a.0, a.1, b.0, b.1, col(cc, 1.0), 2.5);
+        for k in 0..6 {
+            let a = hex_pts[k];
+            let b = hex_pts[(k + 1) % 6];
+            let cc = color_at((k as f32 + 0.5) / 6.0);
+            ctx.line(a.0, a.1, b.0, b.1, col(cc, 1.0), 2.5);
+        }
     }
     ctx.text_cx(
         &streak.to_string(),
@@ -1436,7 +1583,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         let x0 = x + (card_w - w) / 2.0;
         let y0 = ry + (card_h - h) / 2.0;
         if got {
-            ctx.glass_tint(x0, y0, w, h, 16.0, col(C_MINT, 0.14), 0.24);
+            ctx.glass_tint(x0, y0, w, h, 16.0, col(C_MINT, 0.30), 0.24);
             let path = ctx.rr_path(x0, y0, w, h, 16.0);
             ctx.stroke(&path, col(C_MINT, 0.55), 1.0);
         } else {
@@ -1533,12 +1680,37 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
         y,
         h,
         &[
-            (0.0, col(C_WHITE, 0.032)),
+            (0.0, col(C_WHITE, 0.10)),
             (0.5, col(C_WHITE, 0.01)),
             (1.0, col(C_WHITE, 0.02)),
         ],
     );
-    ctx.stroke_rr(x, y, w, h, 24.0, col(C_WHITE, 0.5), 1.0);
+    // dock sheen (hi=0.38: 0.095 -> 0.02 at 55% -> 0 over the top half)
+    let dock_sheen = ctx.rr_path(x + 1.0, y + 1.0, w - 2.0, h * 0.5, 23.0);
+    ctx.fill_grad_v(
+        &dock_sheen,
+        x,
+        y,
+        h * 0.5,
+        &[
+            (0.0, col(C_WHITE, 0.38 * 0.25)),
+            (0.55, col(C_WHITE, 0.02)),
+            (1.0, col(C_WHITE, 0.0)),
+        ],
+    );
+    ctx.sweep_band(x, y, w, h, 0.9);
+    ctx.stroke_grad_v(
+        &dock_path,
+        x,
+        y,
+        h,
+        &[
+            (0.0, col(C_WHITE, 0.68 * 1.3)),
+            (0.4, col(C_WHITE, 0.30 * 1.3)),
+            (1.0, col(C_WHITE, 0.18 * 1.3)),
+        ],
+        1.0,
+    );
     let inner_w = w - 10.0;
     let pill_w = inner_w / 3.0;
     let frac = p.anim.tab_fraction(p.now, p.tab);

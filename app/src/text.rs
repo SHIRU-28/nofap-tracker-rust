@@ -14,9 +14,9 @@ type GlyphKey = (char, u32, bool);
 type Glyph = (f32, i32, i32, u32, u32, Vec<u8>);
 
 const REGULAR_CANDIDATES: &[&str] = &[
-    // Linux
-    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    // Linux (Noto Sans first — matches the plasmoid's look; verified via fc-list)
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     // Windows
@@ -29,9 +29,9 @@ const REGULAR_CANDIDATES: &[&str] = &[
     "/Library/Fonts/Arial.ttf",
 ];
 const BOLD_CANDIDATES: &[&str] = &[
-    // Linux
-    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    // Linux (Noto Sans first)
     "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     // Windows
