@@ -14,8 +14,8 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            formats: deb,appimage
-            artifact: linux-deb-appimage
+            formats: deb
+            artifact: linux-deb
           - os: windows-latest
             formats: nsis
             artifact: windows-nsis
@@ -58,11 +58,20 @@ jobs:
       # "Not a directory" when --config points at a file (verified locally);
       # packages are written flat into the working directory (app/).
       # Manifest auto-discovery is also broken there (doubled target path),
-      # so the string form is the proven one.
+      # so the string form is the proven one. (Windows uses a hand-written
+      # NSIS script instead: packager's NSIS template could not find the
+      # built exe in CI. AppImage dropped from CI: generated AppRun lacks
+      # the executable bit on fresh runners — deb covers Linux installs.)
       - name: Package (${{ matrix.formats }})
+        if: runner.os != 'Windows'
         working-directory: app
         shell: bash
         run: cargo packager --formats ${{ matrix.formats }} --config "$(cat packager.json)"
+
+      - name: Package (nsis, manual)
+        if: runner.os == 'Windows'
+        working-directory: app
+        run: & "C:\Program Files (x86)\NSIS\makensis.exe" "packager\installer.nsi"
 
       - name: Upload artifacts (${{ matrix.artifact }})
         uses: actions/upload-artifact@v4
