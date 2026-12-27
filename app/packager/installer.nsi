@@ -5,7 +5,7 @@ OutFile "nofap-widget-setup.exe"
 InstallDir "$PROGRAMFILES64\NoFap Tracker"
 InstallDirRegKey HKLM "Software\NoFap Tracker" "InstallDir"
 RequestExecutionLevel admin
-!include "TextFunc.nsh"
+!include "LogicLib.nsh"
 Icon "..\icons\icon.ico"
 UninstallIcon "..\icons\icon.ico"
 
@@ -13,18 +13,22 @@ Page directory
 Page instfiles
 
 Section "NoFap Tracker"
-  ; Running-app guard: the exe can't be overwritten while running.
-  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq nofap-widget.exe"'
-  Pop $0
-  Pop $1
-  ${StrStr} $2 $1 "nofap-widget.exe"
-  StrCmp $2 "" not_running
-  MessageBox MB_OKCANCEL "NoFap Tracker is currently running. Close it and continue?" IDOK do_kill IDCANCEL abort_install
-  abort_install:
-    Abort
-  do_kill:
-  nsExec::ExecToLog 'taskkill /F /IM nofap-widget.exe'
-  not_running:
+  ; Running-app guard: a running exe is locked and can't be overwritten.
+  ; FileOpen in append mode fails on a locked (running) exe.
+  ${If} ${FileExists} "$INSTDIR\nofap-widget.exe"
+    FileOpen $0 "$INSTDIR\nofap-widget.exe" a
+    ${If} $0 == ""
+      MessageBox MB_OKCANCEL "NoFap Tracker is currently running. Close it and continue?" $1
+      ${If} $1 == 1
+        nsExec::ExecToLog 'taskkill /F /IM nofap-widget.exe'
+        Sleep 600
+      ${Else}
+        Abort
+      ${EndIf}
+    ${Else}
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File "..\target\release\nofap-widget.exe"
   CreateDirectory "$SMPROGRAMS\NoFap Tracker"
