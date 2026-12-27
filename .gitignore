@@ -1,1 +1,8 @@
 /target
+/.worktrees/
+
+# Cross-platform Rust app (app/)
+app/target/
+app/data/
+**/nofap-tracker/data.json
+**/nofap-tracker/settings.json

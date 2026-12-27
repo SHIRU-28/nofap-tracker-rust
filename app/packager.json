@@ -1,0 +1,28 @@
+{
+  "productName": "NoFap Tracker",
+  "version": "1.0.0",
+  "identifier": "com.shiru.nofap-tracker",
+  "publisher": "SHIRU-28",
+  "authors": [
+    "SHIRU-28"
+  ],
+  "description": "NoFap Tracker — cross-platform CPU-rendered widget (calendar, insights, milestones)",
+  "binaries": [
+    {
+      "path": "target/release/nofap-widget",
+      "main": true
+    }
+  ],
+  "resources": [],
+  "icons": [
+    "icons/icon.png",
+    "icons/icon.ico",
+    "icons/icon.icns"
+  ],
+  "formats": [
+    "deb",
+    "appimage",
+    "nsis",
+    "dmg"
+  ]
+}

@@ -1,0 +1,67 @@
+name: Build and package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os }} (${{ matrix.formats }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            formats: deb,appimage
+            artifact: linux-deb-appimage
+          - os: windows-latest
+            formats: nsis
+            artifact: windows-nsis
+          - os: macos-latest
+            formats: dmg
+            artifact: macos-dmg
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test (app/)
+        run: cargo test --manifest-path app/Cargo.toml
+
+      - name: Build release (app/)
+        run: cargo build --release --manifest-path app/Cargo.toml
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+
+      - name: Install NSIS (Windows)
+        if: runner.os == 'Windows'
+        run: choco install nsis -y
+
+      # NOTE: raw-JSON-string config — cargo-packager 0.11.8 fails with
+      # "Not a directory" when --config points at a file (verified locally);
+      # packages are written flat into the working directory (app/).
+      - name: Package (${{ matrix.formats }})
+        working-directory: app
+        shell: bash
+        run: cargo packager --formats ${{ matrix.formats }} --config "$(cat packager.json)"
+
+      - name: Upload artifacts (${{ matrix.artifact }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: nofap-tracker-${{ matrix.artifact }}
+          path: |
+            app/*.deb
+            app/*.AppImage
+            app/*.exe
+            app/*.dmg
+            app/target/release/bundle/deb/*.deb
+            app/target/release/bundle/appimage/*.AppImage
+            app/target/release/bundle/nsis/*.exe
+            app/target/release/bundle/dmg/*.dmg
+          if-no-files-found: warn

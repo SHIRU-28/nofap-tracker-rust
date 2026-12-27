@@ -1,10 +1,36 @@
 # NoFap Tracker
 
-A NoFap journey-tracking calendar widget for KDE Plasma 6, redesigned with a
-colorless **Liquid Glass** material (frosted translucent panels, specular
-rims and light sweeps) in an Apple-inspired light theme.
+A NoFap journey-tracking calendar widget with a colorless **Liquid Glass**
+material (frosted translucent panels, specular rims and light sweeps) in an
+Apple-inspired light theme. It comes in two forms sharing the same views
+(Calendar / Insights / Milestones) and the same marks data format:
 
-## System widget (primary)
+- a **KDE Plasma plasmoid** (`plasmoid/`) for Linux desktops, and
+- a **cross-platform Rust widget app** (`app/`, binary `nofap-widget`) for
+  Linux, Windows and macOS — CPU software-rendered (tiny-skia) and
+  redraw-on-demand, so idle CPU/GPU use is ~0%.
+
+## Install
+
+### Cross-platform app (`app/`)
+
+Prebuilt installers are attached to GitHub Actions runs of the
+`Build and package` workflow (`.github/workflows/build.yml`); there is no
+public release yet.
+
+- **Linux** — `.deb`: `sudo dpkg -i nofap-tracker_*_amd64.deb` (or install
+  with your package manager). AppImage: `chmod +x *.AppImage && ./nofap-tracker_*.AppImage`.
+  On Linux the widget is a Wayland layer-shell overlay pinned to a screen
+  corner.
+- **Windows** — run the NSIS installer (`NoFap Tracker_*_setup.exe`) and
+  follow the wizard. The widget window is undecorated, transparent and
+  always-on-top.
+- **macOS** — open the `.dmg` and drag **NoFap Tracker.app** to
+  `Applications`. The app is not notarized/signed, so Gatekeeper may block
+  the first launch: right-click the app → *Open* → *Open anyway* (or run
+  `xattr -dr com.apple.quarantine "/Applications/NoFap Tracker.app"`).
+
+### KDE plasmoid (Linux, primary desktop widget)
 
 A proper Plasma plasmoid — it installs into the widget gallery, can be
 moved/resized on the desktop, added to panels, and configured
@@ -35,13 +61,35 @@ day, hexagon rotational settle-in.
 (`~/.config/kde.org/plasmashell.conf`), the exact same storage as the
 original QML widget — upgrading keeps all existing marks with no migration.
 
-## Rust standalone app (previous iteration)
+## Build from source
 
-`src/` contains an experimental Rust/Wayland layer-shell version of the
-same widget (smithay-client-toolkit + tiny-skia, ~5 MB PSS idle). It works
-well as a floating overlay but — unlike the plasmoid — it is not a system
-widget: it can't be added from the widget gallery or managed like one,
-which is why the plasmoid above is the primary deliverable.
+Cross-platform app (needs a Rust stable toolchain):
+
+```sh
+cargo build --release --manifest-path app/Cargo.toml
+./app/target/release/nofap-widget            # run the widget
+./app/target/release/nofap-widget --check-data
+./app/target/release/nofap-widget --import-data marks.json
+```
+
+Packaging (installers are built with
+[cargo-packager](https://crates.io/crates/cargo-packager) using
+`app/packager.json` — binary only, no data files bundled):
+
+```sh
+cargo install cargo-packager --locked
+cargo build --release --manifest-path app/Cargo.toml
+cd app && cargo packager --formats deb,appimage --config "$(cat packager.json)"   # Linux
+cd app && cargo packager --formats nsis        --config "$(cat packager.json)"   # Windows (needs NSIS)
+cd app && cargo packager --formats dmg         --config "$(cat packager.json)"   # macOS
+# installers land in app/ (e.g. nofap-widget_1.0.0_amd64.deb)
+```
+
+(The config is passed as a raw JSON string because cargo-packager 0.11.x
+errors with "Not a directory" when `--config` points at a file.)
+
+Original Rust/Wayland standalone in `src/` (previous iteration, kept
+untouched):
 
 ```sh
 cargo build --release
@@ -50,13 +98,36 @@ cargo build --release
 ./target/release/nofap-tracker-rust --import-data marks.json
 ```
 
-The Rust app and the plasmoid share the same marks data format
-(`{"2024-0": {"13": "relapse", …}}`, 0-indexed months).
+The Rust apps and the plasmoid share the same marks data format
+(`{"2024-0": {"1": "clean", "2": "relapse"}}`, 0-indexed months).
+
+## Data locations
+
+The cross-platform app (`app/`) uses the `dirs` crate:
+
+| OS      | Marks (`data.json`)                                          | Settings (`settings.json`)                          |
+|---------|--------------------------------------------------------------|-----------------------------------------------------|
+| Linux   | `~/.local/share/nofap-tracker/data.json`                      | `~/.config/nofap-tracker/settings.json`              |
+| Windows | `%LOCALAPPDATA%\nofap-tracker\data.json`                      | `%APPDATA%\nofap-tracker\settings.json`              |
+| macOS   | `~/Library/Application Support/nofap-tracker/data.json`       | `~/Library/Preferences/nofap-tracker/settings.json`  |
+
+The KDE plasmoid instead uses QSettings (`~/.config/kde.org/plasmashell.conf`,
+category `NoFapTracker`), as described above.
+
+## Privacy
+
+**Installers and builds contain no personal data.** The packaged app is the
+single `nofap-widget` binary — no data files, settings or resources are
+bundled (`app/packager.json` declares an empty resource list, and runtime
+`data.json` / `settings.json` files are git-ignored). Your marks and
+settings are created at runtime in the per-OS data locations above and
+never leave your machine unless you export them yourself.
 
 ## Tests
 
 ```sh
-cargo test   # Rust model: date math + QML-exact streak/insights logic
+cargo test --manifest-path app/Cargo.toml   # cross-platform app (model tests)
+cargo test                                  # root standalone (date math + streak/insights logic)
 ```
 
 ## License
