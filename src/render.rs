@@ -1078,12 +1078,12 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     let card_w = (CONTENT_W - 8.0) / 2.0;
     let card_h = 56.0;
     let sub_mode = if all_time { "all time" } else { "this month" };
-    // best run
+    // best run — sublabel on its own line so long values can never collide with it
     ctx.glass(PAD, y, card_w, card_h, 16.0, 0.22);
     ctx.text(
         "BEST RUN",
         PAD + 12.0,
-        y + 16.0,
+        y + 15.0,
         9.0,
         true,
         col(C_MINT, 1.0),
@@ -1091,7 +1091,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     ctx.text(
         &format!("{} days", s.best),
         PAD + 12.0,
-        y + 40.0,
+        y + 37.0,
         19.0,
         true,
         col(C_WHITE, 1.0),
@@ -1099,8 +1099,8 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     ctx.text_right(
         sub_mode,
         PAD + card_w - 12.0,
-        y + 40.0,
-        9.5,
+        y + 51.0,
+        9.0,
         false,
         col(C_MUTED, 0.8),
     );
@@ -1110,16 +1110,16 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     ctx.text(
         "VULNERABILITY",
         vx + 12.0,
-        y + 16.0,
+        y + 15.0,
         9.0,
         true,
         col(C_CORAL, 1.0),
     );
-    let vsize = if s.vulnerable.len() > 6 { 15.0 } else { 19.0 };
+    let vsize = if s.vulnerable.len() > 6 { 16.0 } else { 19.0 };
     ctx.text(
         &s.vulnerable,
         vx + 12.0,
-        y + 40.0,
+        y + 37.0,
         vsize,
         true,
         col(C_WHITE, 1.0),
@@ -1127,8 +1127,8 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     ctx.text_right(
         "highest risk",
         vx + card_w - 12.0,
-        y + 40.0,
-        9.5,
+        y + 51.0,
+        9.0,
         false,
         col(C_MUTED, 0.8),
     );
