@@ -57,7 +57,7 @@ ViewBase {
                 MouseArea { id: tma; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cal.app.goToday() }
             }
             RoundBtn {
-                label: "\u232B"
+                label: "🖌️"
                 active: cal.app ? cal.app.clearMode : false
                 onClicked: cal.app.toggleClear()
             }
@@ -131,7 +131,7 @@ ViewBase {
             RowLayout {
                 anchors { fill: parent; leftMargin: 16; rightMargin: 12 }
                 spacing: 4
-                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Normal; color: "#ffffff" }
+                Tx { text: "This week"; font.pixelSize: 12; font.weight: Font.Medium; color: "#ffffff" }
                 Item { Layout.fillWidth: true }
                 Repeater {
                     model: 7

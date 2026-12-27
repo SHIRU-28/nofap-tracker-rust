@@ -48,8 +48,9 @@ Glass {
         anchors { left: parent.left; leftMargin: 14; bottom: parent.bottom; bottomMargin: 11 }
         text: sc.label
         font.pixelSize: 11
+        font.weight: Font.Medium
         lineHeight: 0.95
-        color: Qt.rgba(1, 1, 1, 0.78)
+        color: Qt.rgba(1, 1, 1, 0.9)
     }
 
     // soft breathing outline when this statistic is lit (active streak)

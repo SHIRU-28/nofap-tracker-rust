@@ -10,5 +10,5 @@ Text {
     // dark halo keeps white text legible over bright parts of the
     // wallpaper shining through the crystal-clear glass
     style: halo ? Text.Outline : Text.Normal
-    styleColor: Qt.rgba(0, 0, 0, 0.60)
+    styleColor: Qt.rgba(0, 0, 0, 0.70)
 }
