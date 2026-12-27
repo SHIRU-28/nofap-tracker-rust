@@ -360,7 +360,7 @@ impl<'a> Ctx<'a> {
             x,
             y,
             h,
-            &[(0.0, col((0, 0, 0), 0.044)), (1.0, col((0, 0, 0), 0.08))],
+            &[(0.0, col((0, 0, 0), 0.077)), (1.0, col((0, 0, 0), 0.14))],
         );
         // clear fill: barely-there white, the background carries through
         let inner = self.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, (r - 1.0).max(0.0));
@@ -641,21 +641,30 @@ fn round_button_brush(ctx: &mut Ctx, cx: f32, cy: f32, d: f32, active: bool) {
     } else {
         col(C_WHITE, 0.95)
     };
-    draw_brush(ctx, cx, cy, 26.0, fill);
+    draw_brush(ctx, cx, cy, 19.0, fill);
 }
 
-fn round_button(ctx: &mut Ctx, cx: f32, cy: f32, d: f32, glyph: &str, active: bool) {
+/// Month-nav round button with a DRAWN chevron (2px white stroke, round
+/// caps) instead of a text glyph, matching the brush button's weight.
+fn round_button_chevron(ctx: &mut Ctx, cx: f32, cy: f32, d: f32, dir: f32) {
     let x = cx - d / 2.0;
     let y = cy - d / 2.0;
-    if active {
-        ctx.glass_tint(x, y, d, d, d / 2.0, col(C_MINT, 0.16), 0.2);
-        let path = ctx.rr_path(x, y, d, d, d / 2.0);
-        ctx.stroke(&path, col(C_MINT, 0.55), 1.0);
-        ctx.text_cx(glyph, cx, cy + 6.5, 17.0, false, col(C_MINT, 1.0));
-    } else {
-        ctx.glass(x, y, d, d, d / 2.0, 0.18);
-        ctx.text_cx(glyph, cx, cy + 6.5, 17.0, false, col(C_MUTED, 0.9));
-    }
+    ctx.glass(x, y, d, d, d / 2.0, 0.18);
+    let pts = [
+        (cx - dir * 3.5, cy - 5.0),
+        (cx + dir * 2.5, cy),
+        (cx - dir * 3.5, cy + 5.0),
+    ];
+    let path = ctx.poly_path(&pts, false);
+    let paint = ctx.solid(col(C_WHITE, 0.95));
+    let st = Stroke {
+        width: ctx.v(2.0),
+        line_cap: LineCap::Round,
+        line_join: tiny_skia::LineJoin::Round,
+        ..Default::default()
+    };
+    ctx.pix
+        .stroke_path(&path, &paint, &st, Transform::identity(), None);
 }
 
 fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
@@ -668,7 +677,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         PAD + slide_dx,
         50.0,
         28.0,
-        true,
+        false,
         col(C_WHITE, slide_a),
     );
     ctx.text(
@@ -697,7 +706,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             tx + tw / 2.0,
             cy + 4.5,
             12.0,
-            true,
+            false,
             col(C_GREEN_BRIGHT, 1.0),
         );
         ctx.hit(tx, cy - 17.0, tw, 34.0, Action::Today);
@@ -710,9 +719,9 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         bd,
         Action::ToggleClear,
     );
-    round_button(ctx, prev_cx, cy, bd, "\u{2039}", false);
+    round_button_chevron(ctx, prev_cx, cy, bd, -1.0);
     ctx.hit(prev_cx - bd / 2.0, cy - bd / 2.0, bd, bd, Action::PrevMonth);
-    round_button(ctx, next_cx, cy, bd, "\u{203A}", false);
+    round_button_chevron(ctx, next_cx, cy, bd, 1.0);
     ctx.hit(next_cx - bd / 2.0, cy - bd / 2.0, bd, bd, Action::NextMonth);
 
     // ---- weekday letters ----
@@ -890,7 +899,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         let is_today = date == p.today;
         let cx = dx + slot / 2.0;
         let cy = week_y + week_h / 2.0;
-        let dsz = if is_today { 26.0 } else { dot_d };
+        let dsz = dot_d; // all dots equal; today emphasized by ring+fill only
         let fill = if st.is_empty() {
             // inactive dark chip (plasmoid), today is a white chip
             if is_today {
@@ -914,7 +923,7 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
             if is_today { 2.0 } else { 0.75 },
         );
         let tc = col(C_WHITE, 1.0);
-        ctx.text_cx(WEEKDAY_LETTERS[i as usize], cx, cy + 3.5, 10.0, true, tc);
+        ctx.text_cx(WEEKDAY_LETTERS[i as usize], cx, cy + 3.5, 10.0, false, tc);
         ctx.hit(
             dx,
             week_y,
@@ -964,14 +973,11 @@ fn draw_calendar(ctx: &mut Ctx, p: &ViewParams) {
         let chip_cx = x + card_w - 20.0;
         let chip_cy = stats_y + 17.0;
         ctx.fill_circle(chip_cx, chip_cy, 10.0, col(*icon_rgb, 0.20));
-        ctx.text_cx(
-            icon,
-            chip_cx,
-            chip_cy + 4.5,
-            12.0,
-            true,
-            col(*icon_rgb, 1.0),
-        );
+        match i {
+            0 => draw_flame(ctx, chip_cx, chip_cy),
+            1 => draw_trophy(ctx, chip_cx, chip_cy, 11.0, col((0xff, 0x95, 0x00), 1.0)),
+            _ => ctx.text_cx(icon, chip_cx, chip_cy + 4.5, 12.0, true, col(*icon_rgb, 1.0)),
+        }
         ctx.text(l1, x + 12.0, stats_y + 47.0, 9.5, false, col(C_MUTED, 0.9));
         ctx.text(l2, x + 12.0, stats_y + 59.0, 9.5, false, col(C_MUTED, 0.9));
     }
@@ -1002,7 +1008,7 @@ fn day_cell_colors(st: &str, hovered: bool, _clear: bool) -> (Color, Color, Colo
 /// Card title row used by insights cards: 13px medium title at left,
 /// optional right-aligned label. `y` is the card top; margins 14 (QML).
 fn ins_card_title(ctx: &mut Ctx, x: f32, y: f32, w: f32, title: &str, right: Option<&str>) {
-    ctx.text(title, x + 14.0, y + 25.0, 13.0, true, col(C_WHITE, 1.0));
+    ctx.text(title, x + 14.0, y + 25.0, 13.0, false, col(C_WHITE, 1.0));
     if let Some(r) = right {
         ctx.text_right(r, x + w - 14.0, y + 24.0, 10.0, false, col(C_WHITE, 0.9));
     }
@@ -1021,7 +1027,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
     let mut y = 20.0 - p.scroll.clamp(0.0, INS_MAX_SCROLL);
 
     // ---- header: title left, segmented toggle top-right (150x32) ----
-    ctx.text("Insights", x0, y + 25.0, 28.0, true, col(C_WHITE, 1.0));
+    ctx.text("Insights", x0, y + 25.0, 28.0, false, col(C_WHITE, 1.0));
     let tw = 150.0;
     let tx = x0 + w - tw;
     let ty = y;
@@ -1074,7 +1080,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             }
         }
         ctx.text_cx(&format!("{}%", s.pct), cx, cy + 8.0, 36.0, true, col(C_WHITE, 1.0));
-        ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, true, col(C_WHITE, 0.9));
+        ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, false, col(C_WHITE, 0.9));
     }
     y += 186.0 + 18.0;
 
@@ -1088,11 +1094,11 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             [(C_MINT, "Clean"), (C_AMBER, "Edge"), (C_CORAL, "Relapse")];
         let mut lx_right = x0 + w - 14.0;
         for (rgb, label) in legend.iter().rev() {
-            let lw = ctx.text_w(label, 10.0, true);
+            let lw = ctx.text_w(label, 10.0, false);
             let item_w = 6.0 + 4.0 + lw;
             lx_right -= item_w;
             ctx.fill_circle(lx_right + 3.0, y + 20.0, 3.0, col(*rgb, 1.0));
-            ctx.text(label, lx_right + 10.0, y + 24.0, 10.0, true, col(C_WHITE, 1.0));
+            ctx.text(label, lx_right + 10.0, y + 24.0, 10.0, false, col(C_WHITE, 1.0));
             lx_right -= 8.0;
         }
         // radar canvas: card inner area below the title row
@@ -1166,7 +1172,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         let day_names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         for i in 0..7 {
             let cy = rows_top + pitch * i as f32 + pitch / 2.0;
-            ctx.text(day_names[i], x0 + 14.0, cy + 3.5, 10.0, true, col(C_WHITE, 0.9));
+            ctx.text(day_names[i], x0 + 14.0, cy + 3.5, 10.0, false, col(C_WHITE, 0.9));
             ctx.fill_rr(bar_x, cy - 3.0, bar_w, 6.0, 3.0, col(C_WHITE, 0.10));
             let frac = s.radar_relapse[i] as f32 / s.relapse_max.max(1) as f32;
             let fw = bar_w * frac * grow;
@@ -1179,7 +1185,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
                 cy + 3.5,
                 10.0,
                 false,
-                col(C_WHITE, 1.0),
+                col(C_WHITE, 0.9),
             );
         }
     }
@@ -1191,8 +1197,8 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         ctx.glass(x0, y, w, card_h, 20.0, 0.20);
         let right = if all_time { "Last 32 days" } else { &s.heat_label };
         ins_card_title(ctx, x0, y, w, "Streak momentum", Some(right));
-        let plot_x0 = x0 + 14.0;
-        let plot_x1 = x0 + w - 14.0;
+        let plot_x0 = x0 + 14.0 + 10.0;
+        let plot_x1 = x0 + w - 14.0 - 10.0;
         let plot_top = y + 14.0 + 16.0;
         let plot_bot = y + card_h - 14.0;
         let mid = (plot_top + plot_bot) / 2.0;
@@ -1268,13 +1274,13 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
         let sub = if all_time { "all time" } else { "this month" };
         // best run
         ctx.glass(x0, y, card_w, card_h, 20.0, 0.20);
-        ctx.text("Best run", x0 + 14.0, y + 26.0, 12.0, true, col(C_GREEN_BRIGHT, 1.0));
+        ctx.text("Best run", x0 + 14.0, y + 26.0, 12.0, false, col(C_GREEN_BRIGHT, 1.0));
         ctx.text(&s.best.to_string(), x0 + 14.0, y + 58.0, 26.0, true, col(C_WHITE, 1.0));
         ctx.text(sub, x0 + 14.0, y + 76.0, 11.0, false, col(C_WHITE, 0.9));
         // vulnerability
         let vx = x0 + card_w + 10.0;
         ctx.glass(vx, y, card_w, card_h, 20.0, 0.20);
-        ctx.text("Vulnerability", vx + 14.0, y + 26.0, 12.0, true, col(C_CORAL, 1.0));
+        ctx.text("Vulnerability", vx + 14.0, y + 26.0, 12.0, false, col(C_CORAL, 1.0));
         let vsize = if s.vulnerable.len() > 8 { 16.0 } else { 20.0 };
         ctx.text(&s.vulnerable, vx + 14.0, y + 56.0, vsize, true, col(C_WHITE, 1.0));
         ctx.text(
@@ -1292,19 +1298,14 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
 fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     let streak = p.displayed.0.max(0) as u32;
     let best = best_streak(p.marks);
-    ctx.text("Milestones", PAD, 48.0, 26.0, true, col(C_WHITE, 1.0));
+    ctx.text("Milestones", PAD, 48.0, 26.0, false, col(C_WHITE, 1.0));
 
     // ---- ring + hexagon ----
     let cx = LOGICAL_W / 2.0;
     let cy = 172.0;
-    // soft glow blob behind ring when streak is going
-    ctx.fill_circle(
-        cx,
-        cy,
-        104.0,
-        col(C_MINT, if streak >= 3 { 0.07 } else { 0.03 }),
-    );
-    ctx.stroke_circle(cx, cy, 92.0, col(C_WHITE, 0.09), 7.0);
+    // ONE ring: faint full track, progress arc same radius/width (below).
+    // (No halo blob — it read as a solid circle behind the hexagon.)
+    ctx.stroke_circle(cx, cy, 92.0, col(C_WHITE, 0.20), 7.0);
     let pct = (streak as f32 / 30.0).min(1.0);
     let sweep = p.anim.view_progress(1400, p.now) * pct * 359.9;
     ctx.stroke_arc(cx, cy, 92.0, -90.0, sweep, col(C_MINT, 1.0), 7.0);
@@ -1319,8 +1320,55 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
             (cx + hex_r * a.cos(), cy + hex_r * a.sin())
         })
         .collect();
-    let face = ctx.poly_path(&hex_pts, true);
+    // Saturated conical gradient fill (QML ConicalGradient on hexPts(66)):
+    // #30d158 -> #0a84ff (0.35) -> #bf5af2 (0.7) -> #30d158, drawn as
+    // 36 wedge triangles (center + subdivided hexagon edges) colored by
+    // the segment's angle relative to the (rotating) top vertex.
+    {
+        let stops: [(f32, (u8, u8, u8)); 4] = [
+            (0.0, (0x30, 0xd1, 0x58)),
+            (0.35, (0x0a, 0x84, 0xff)),
+            (0.7, (0xbf, 0x5a, 0xf2)),
+            (1.0, (0x30, 0xd1, 0x58)),
+        ];
+        let color_at = |t: f32| -> (u8, u8, u8) {
+            for w in stops.windows(2) {
+                if t <= w[1].0 {
+                    let f = (t - w[0].0) / (w[1].0 - w[0].0).max(0.001);
+                    return lerp_color(w[0].1, w[1].1, f.clamp(0.0, 1.0));
+                }
+            }
+            stops[3].1
+        };
+        let subdiv = 6usize;
+        for k in 0..6 {
+            let a = hex_pts[k];
+            let b = hex_pts[(k + 1) % 6];
+            for j in 0..subdiv {
+                let t0 = j as f32 / subdiv as f32;
+                let t1 = (j + 1) as f32 / subdiv as f32;
+                let p0 = (a.0 + (b.0 - a.0) * t0, a.1 + (b.1 - a.1) * t0);
+                let p1 = (a.0 + (b.0 - a.0) * t1, a.1 + (b.1 - a.1) * t1);
+                // angle of segment midpoint relative to top vertex (-90+rot)
+                let mx = (p0.0 + p1.0) / 2.0 - cx;
+                let my = (p0.1 + p1.1) / 2.0 - cy;
+                let ang = my.atan2(mx).to_degrees();
+                let mut rel = ang - (-90.0 + rot);
+                while rel < 0.0 { rel += 360.0; }
+                while rel >= 360.0 { rel -= 360.0; }
+                let wedge = ctx.poly_path(&[(cx, cy), p0, p1], true);
+                ctx.fill(&wedge, col(color_at(rel / 360.0), 1.0));
+            }
+        }
+    }
+    // frosted glass face: white alpha 0.35 inset hexagon (QML hexPts(62))
+    let face_pts: Vec<(f32, f32)> = hex_pts
+        .iter()
+        .map(|&(hx, hy)| (cx + (hx - cx) * 62.0 / 66.0, cy + (hy - cy) * 62.0 / 66.0))
+        .collect();
+    let face = ctx.poly_path(&face_pts, true);
     ctx.fill(&face, col(C_WHITE, 0.35));
+    // gradient rim strokes on the outer hexagon edges (kept from before)
     let grad_stops: [(u8, u8, u8); 3] = [C_MINT, (0x4a, 0x8c, 0xff), (0xb0, 0x6b, 0xff)];
     for k in 0..6 {
         let a = hex_pts[k];
@@ -1332,7 +1380,6 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         } else {
             lerp_color(grad_stops[1], grad_stops[2], c1 - 1.0)
         };
-        // weight vertex colours around the loop back toward mint
         let cc = if k == 5 {
             lerp_color(grad_stops[2], grad_stops[0], 0.5)
         } else {
@@ -1371,7 +1418,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     } else {
         "Your streak starts today."
     };
-    ctx.text_cx(&headline, cx, 310.0, 20.0, true, col(C_WHITE, 1.0));
+    ctx.text_cx(&headline, cx, 310.0, 20.0, false, col(C_WHITE, 1.0));
     ctx.text_cx(sub, cx, 332.0, 13.0, false, col(C_MUTED, 0.95));
 
     // ---- rung cards 7 / 14 / 21 / 30 ----
@@ -1428,7 +1475,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         PAD + 16.0,
         gy + 26.0,
         14.0,
-        true,
+        false,
         col(C_WHITE, 1.0),
     );
     ctx.text(
@@ -1439,22 +1486,16 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         false,
         col(C_MUTED, 0.9),
     );
-    ctx.text_right(
-        &format!("{}", streak.min(30)),
-        LOGICAL_W - PAD - 44.0,
-        gy + 36.0,
-        24.0,
-        true,
-        col(C_WHITE, 1.0),
-    );
-    ctx.text(
-        "/ 30",
-        LOGICAL_W - PAD - 16.0,
-        gy + 36.0,
-        12.0,
-        false,
-        col(C_MUTED, 0.9),
-    );
+    // value group right-aligned with a true 16px inset inside the card:
+    // measure both parts so "/ 30" never clips past the card edge.
+    {
+        let val = format!("{}", streak.min(30));
+        let suf_w = ctx.text_w("/ 30", 12.0, false);
+        let right_edge = PAD + CONTENT_W - 16.0;
+        let suf_x = right_edge - suf_w;
+        ctx.text_right(&val, suf_x - 4.0, gy + 36.0, 24.0, true, col(C_WHITE, 1.0));
+        ctx.text("/ 30", suf_x, gy + 36.0, 12.0, false, col(C_WHITE, 0.9));
+    }
     let bx = PAD + 16.0;
     let bw = CONTENT_W - 32.0;
     let by = gy + 80.0 - 19.0;
@@ -1505,8 +1546,8 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
     let frac = p.anim.tab_fraction(p.now, p.tab);
     let pill_x = x + 5.0 + frac * pill_w;
     // Raised white pill (iOS segmented style) with a soft fake shadow.
-    let shadow = ctx.rr_path(pill_x, y + 7.0, pill_w, h - 10.0, 16.0);
-    ctx.fill(&shadow, col((0, 0, 0), 0.35));
+    let shadow = ctx.rr_path(pill_x, y + 6.5, pill_w, h - 10.0, 16.0);
+    ctx.fill(&shadow, col((0, 0, 0), 0.10));
     let path = ctx.rr_path(pill_x, y + 5.0, pill_w, h - 10.0, 16.0);
     // active pill: white gradient 0.92 -> 0.78 left-to-right (plasmoid)
     ctx.fill_grad_h(
@@ -1540,6 +1581,58 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
     }
 }
 
+/// Trophy drawn with paths (cup trapezoid + handle arcs + stem + base),
+/// centered at (cx, cy); `size` is the overall icon height (~16 dock, ~11 chip).
+fn draw_trophy(ctx: &mut Ctx, cx: f32, cy: f32, size: f32, c: Color) {
+    let k = size / 16.0;
+    // handles first (cup covers their inner ends)
+    ctx.stroke_arc(cx - 5.6 * k, cy - 3.5 * k, 2.7 * k, 90.0, 180.0, c, 1.6 * k);
+    ctx.stroke_arc(cx + 5.6 * k, cy - 3.5 * k, 2.7 * k, -90.0, 180.0, c, 1.6 * k);
+    let cup = ctx.poly_path(
+        &[
+            (cx - 6.0 * k, cy - 7.0 * k),
+            (cx + 6.0 * k, cy - 7.0 * k),
+            (cx + 4.4 * k, cy + 2.0 * k),
+            (cx - 4.4 * k, cy + 2.0 * k),
+        ],
+        true,
+    );
+    ctx.fill(&cup, c);
+    ctx.line(cx - 6.0 * k, cy - 7.0 * k, cx + 6.0 * k, cy - 7.0 * k, c, 1.2 * k);
+    ctx.fill_rr(cx - 1.0 * k, cy + 2.0 * k, 2.0 * k, 3.4 * k, 0.7 * k, c);
+    ctx.fill_rr(cx - 3.6 * k, cy + 5.4 * k, 7.2 * k, 1.8 * k, 0.9 * k, c);
+}
+
+/// Flame drawn with bezier paths (teardrop + inner core), centered at (cx, cy).
+fn draw_flame(ctx: &mut Ctx, cx: f32, cy: f32) {
+    let teardrop = |ctx: &Ctx, tip_y: f32, bot_y: f32, half_w: f32| -> Path {
+        let mut pb = PathBuilder::new();
+        pb.move_to(ctx.v(cx), ctx.v(tip_y));
+        pb.cubic_to(
+            ctx.v(cx + half_w),
+            ctx.v(cy - 0.5),
+            ctx.v(cx + half_w * 0.85),
+            ctx.v(bot_y),
+            ctx.v(cx),
+            ctx.v(bot_y + 0.5),
+        );
+        pb.cubic_to(
+            ctx.v(cx - half_w * 0.85),
+            ctx.v(bot_y),
+            ctx.v(cx - half_w),
+            ctx.v(cy - 0.5),
+            ctx.v(cx),
+            ctx.v(tip_y),
+        );
+        pb.close();
+        pb.finish().expect("flame path")
+    };
+    let outer = teardrop(ctx, cy - 6.0, cy + 5.0, 5.0);
+    ctx.fill(&outer, col((0xff, 0x9a, 0x4d), 1.0));
+    let inner = teardrop(ctx, cy - 0.5, cy + 4.2, 2.4);
+    ctx.fill(&inner, col((0xff, 0xd9, 0x59), 0.95));
+}
+
 fn draw_tab_icon(ctx: &mut Ctx, i: usize, x: f32, cy: f32, c: Color) {
     match i {
         0 => {
@@ -1558,27 +1651,8 @@ fn draw_tab_icon(ctx: &mut Ctx, i: usize, x: f32, cy: f32, c: Color) {
             }
         }
         _ => {
-            // trophy: handle arcs (drawn first so the cup covers their
-            // inner ends), cup trapezoid, stem and base — all paths.
-            // left handle: arc bulging left; right handle: bulging right.
-            ctx.stroke_arc(x + 2.4, cy - 3.5, 2.7, 90.0, 180.0, c, 1.6);
-            ctx.stroke_arc(x + 13.6, cy - 3.5, 2.7, -90.0, 180.0, c, 1.6);
-            // cup: trapezoid wider at the top
-            let cup = ctx.poly_path(
-                &[
-                    (x + 2.0, cy - 7.0),
-                    (x + 14.0, cy - 7.0),
-                    (x + 12.4, cy + 2.0),
-                    (x + 3.6, cy + 2.0),
-                ],
-                true,
-            );
-            ctx.fill(&cup, c);
-            // rim highlight line across the cup top (subtle, same hue)
-            ctx.line(x + 2.0, cy - 7.0, x + 14.0, cy - 7.0, c, 1.2);
-            // stem + base
-            ctx.fill_rr(x + 7.0, cy + 2.0, 2.0, 3.4, 0.7, c);
-            ctx.fill_rr(x + 4.4, cy + 5.4, 7.2, 1.8, 0.9, c);
+            // trophy (drawn paths, shared with the stat-card chip)
+            draw_trophy(ctx, x + 8.0, cy, 16.0, c);
         }
     }
 }
