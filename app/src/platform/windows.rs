@@ -22,17 +22,21 @@ use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POI
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC,
     CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetMonitorInfoW, HBITMAP, HDC, HGDIOBJ,
-    MONITORINFO, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, RGBQUAD, SelectObject,
+    GDI_ERROR, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, RGBQUAD, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_F4, VK_MENU,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
-    GetWindowLongPtrW, GetWindowRect, GWLP_USERDATA, HWND_TOPMOST, KillTimer, MSG, PostQuitMessage,
+    DestroyWindow, GetWindowLongPtrW, GetWindowRect, GWLP_USERDATA, HWND_TOPMOST, KillTimer, MSG,
+    PostQuitMessage,
     RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WM_CREATE, WM_DESTROY,
-    WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_TIMER,
+    WM_CLOSE, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NCCREATE, WM_SYSKEYDOWN, WM_TIMER,
     WNDCLASSW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
 };
@@ -64,6 +68,7 @@ struct WinState {
     animating: bool,
     timer_on: bool,
     tracking_leave: bool,
+    present_fails: u32,
 }
 
 // The state pointer is only ever dereferenced on the thread that created
@@ -87,6 +92,16 @@ impl WinState {
                 let _ = KillTimer(Some(self.hwnd), TIMER_ID);
                 self.timer_on = false;
             }
+        }
+    }
+
+    /// Count a persistent presentation failure; after 3 consecutive
+    /// failures stop the animation timer instead of retry-spamming.
+    fn note_present_failure(&mut self) {
+        self.present_fails += 1;
+        if self.present_fails >= 3 {
+            self.animating = false;
+            self.set_timer(false);
         }
     }
 
@@ -123,7 +138,17 @@ impl WinState {
                     return None;
                 }
             };
+            if bits.is_null() {
+                eprintln!("warning: CreateDIBSection returned null bits");
+                let _ = DeleteObject(HGDIOBJ(dib.0));
+                return None;
+            }
             let old = SelectObject(self.mem_dc, HGDIOBJ(dib.0));
+            if old.0 as isize == GDI_ERROR as isize {
+                eprintln!("warning: SelectObject(DIB) failed (GDI_ERROR)");
+                let _ = DeleteObject(HGDIOBJ(dib.0));
+                return None;
+            }
             if self.default_obj.0.is_null() {
                 self.default_obj = old;
             } else if !old.0.is_null() && old.0 != dib.0 && old.0 != self.default_obj.0 {
@@ -145,13 +170,17 @@ impl WinState {
             return;
         }
         let Some(bits) = self.ensure_dib(bw, bh) else {
+            self.note_present_failure();
             return;
         };
         let mut pix = match self.pixmap.take() {
             Some(p) if p.width() == bw as u32 && p.height() == bh as u32 => p,
             _ => match Pixmap::new(bw as u32, bh as u32) {
                 Some(p) => p,
-                None => return,
+                None => {
+                    self.note_present_failure();
+                    return;
+                }
             },
         };
         let outcome = self.core.render(&mut pix, self.scale);
@@ -183,7 +212,7 @@ impl WinState {
                 SourceConstantAlpha: 255,
                 AlphaFormat: AC_SRC_ALPHA as u8,
             };
-            if let Err(e) = UpdateLayeredWindow(
+            let present_ok = UpdateLayeredWindow(
                 self.hwnd,
                 None,
                 Some(&pt_dst),
@@ -193,9 +222,13 @@ impl WinState {
                 COLORREF(0),
                 Some(&blend),
                 ULW_ALPHA,
-            ) {
+            );
+            if let Err(e) = present_ok {
                 eprintln!("warning: UpdateLayeredWindow failed: {e}");
+                self.note_present_failure();
+                return;
             }
+            self.present_fails = 0;
         }
         self.set_timer(self.animating);
     }
@@ -233,6 +266,23 @@ fn state_from(h: HWND) -> Option<&'static mut WinState> {
 }
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // Panics must not unwind across the FFI boundary (that aborts). Catch
+    // them here instead: quit the message loop and return 0.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+        wnd_proc_inner(hwnd, msg, wparam, lparam)
+    })) {
+        Ok(r) => r,
+        Err(_) => {
+            eprintln!("error: panic in window procedure; quitting");
+            unsafe {
+                PostQuitMessage(0);
+            }
+            LRESULT(0)
+        }
+    }
+}
+
+unsafe fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         if msg == WM_NCCREATE {
             let cs = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
@@ -326,6 +376,21 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 state.present();
                 LRESULT(0)
             }
+            WM_CLOSE => {
+                // Alt+F4 / system close: destroy the window; WM_DESTROY
+                // then posts the quit message.
+                let _ = DestroyWindow(hwnd);
+                LRESULT(0)
+            }
+            WM_KEYDOWN | WM_SYSKEYDOWN => {
+                // Belt-and-braces Alt+F4 (normally delivered as WM_CLOSE).
+                if wparam.0 == VK_F4.0 as usize && GetKeyState(VK_MENU.0 as i32) < 0 {
+                    let _ = DestroyWindow(hwnd);
+                    LRESULT(0)
+                } else {
+                    DefWindowProcW(hwnd, msg, wparam, lparam)
+                }
+            }
             WM_DESTROY => {
                 state.set_timer(false);
                 PostQuitMessage(0);
@@ -375,6 +440,7 @@ pub fn run(opts: &RunOptions) {
         animating: false,
         timer_on: false,
         tracking_leave: false,
+        present_fails: 0,
     }));
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -392,6 +458,15 @@ pub fn run(opts: &RunOptions) {
         }
         Err(_) => {
             eprintln!("error: windows backend panicked");
+            // Best-effort cleanup before exit (state may be mid-frame;
+            // destroying the window posts WM_DESTROY -> quit, harmless).
+            unsafe {
+                let mut state = Box::from_raw(state_ptr);
+                state.cleanup();
+                if !state.hwnd.0.is_null() {
+                    let _ = DestroyWindow(state.hwnd);
+                }
+            }
             std::process::exit(1);
         }
     }

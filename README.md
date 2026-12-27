@@ -19,10 +19,12 @@ Prebuilt installers are attached to GitHub Actions runs of the
 public release yet.
 
 - **Linux** — `.deb`: `sudo dpkg -i nofap-tracker_*_amd64.deb` (or install
-  with your package manager). AppImage: `chmod +x *.AppImage && ./nofap-tracker_*.AppImage`.
+  with your package manager). (No AppImage is shipped by CI — it can be
+  built from source, see below; the `.deb` covers Linux installs.)
   On Linux the widget is a Wayland layer-shell overlay pinned to a screen
   corner.
-- **Windows** — run the NSIS installer (`NoFap Tracker_*_setup.exe`) and
+- **Windows** — run the NSIS installer (`nofap-widget-setup.exe`, built
+  from the hand-written script in `app/packager/installer.nsi`) and
   follow the wizard. The widget window is undecorated, transparent and
   always-on-top.
 - **macOS** — open the `.dmg` and drag **NoFap Tracker.app** to
@@ -77,11 +79,14 @@ Packaging (installers are built with
 `app/packager.json` — binary only, no data files bundled):
 
 ```sh
-cargo install cargo-packager --locked
+cargo install cargo-packager@0.11.8 --locked
 cargo build --release --manifest-path app/Cargo.toml
-cd app && cargo packager --formats deb,appimage --config "$(cat packager.json)"   # Linux
-cd app && cargo packager --formats nsis        --config "$(cat packager.json)"   # Windows (needs NSIS)
+cd app && cargo packager --formats deb         --config "$(cat packager.json)"   # Linux (.deb; no CI AppImage)
 cd app && cargo packager --formats dmg         --config "$(cat packager.json)"   # macOS
+# Windows: hand-written NSIS script (cargo-packager's NSIS/AppImage output
+# is broken upstream — CI ships a manual NSIS build and the Linux .deb only;
+# packager.json therefore lists only deb+dmg):
+& "C:\Program Files (x86)\NSIS\makensis.exe" packager\installer.nsi          # Windows
 # installers land in app/ (e.g. nofap-widget_1.0.0_amd64.deb)
 ```
 
@@ -113,6 +118,19 @@ The cross-platform app (`app/`) uses the `dirs` crate:
 
 The KDE plasmoid instead uses QSettings (`~/.config/kde.org/plasmashell.conf`,
 category `NoFapTracker`), as described above.
+
+Notes on the cross-platform app's settings:
+
+- **Interoperability:** the app stores only `clear_mode` and
+  `insights_mode` in `settings.json`. The legacy `output_index` field read
+  by the original Wayland standalone is dropped here — on Linux you pick
+  the output with the launcher flag instead (`--output-index N`, plus
+  `--anchor`), so an old `settings.json` containing `output_index` still
+  loads harmlessly. With `--data-dir <dir>`, `settings.json` is read from
+  `<dir>/settings.json` (next to `data.json`) rather than the config dir.
+- **Midnight rollover:** the widget is redraw-on-demand (idle = no CPU), so
+  the displayed date does not flip at midnight by itself — it refreshes on
+  the next interaction or redraw (click, hover, tab switch).
 
 ## Privacy
 

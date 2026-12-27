@@ -5,7 +5,7 @@
 //! redraw-on-demand exactly like the Linux layer-shell backend: the event
 //! loop idles in `ControlFlow::Wait`, and a frame is rendered/presented
 //! only when state is dirty (pointer/action/resize) or a bounded animation
-//! is running (`DrawOutcome.animating` → `ControlFlow::Poll` + redraw
+//! is running (`DrawOutcome.animating` → `ControlFlow::WaitUntil(16ms)` + redraw
 //! requests until it settles). No timers, no perpetual redraws.
 //!
 //! Window: 380x620 logical (matches `render::LOGICAL_W/H`), transparent,
@@ -20,6 +20,7 @@
 //! byte, so the crystal transparency shows through.
 
 use std::num::NonZeroU32;
+use std::time::{Duration, Instant};
 use std::rc::Rc;
 
 use raw_window_handle::HasDisplayHandle;
@@ -28,6 +29,7 @@ use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::keyboard::{Key, ModifiersState};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId, WindowLevel};
 
@@ -46,6 +48,7 @@ struct WinitApp<D: HasDisplayHandle> {
     dirty: bool,
     animating: bool,
     cursor_physical: (f64, f64),
+    modifiers: ModifiersState,
 }
 
 impl<D: HasDisplayHandle> WinitApp<D> {
@@ -61,6 +64,7 @@ impl<D: HasDisplayHandle> WinitApp<D> {
             dirty: true,
             animating: false,
             cursor_physical: (0.0, 0.0),
+            modifiers: ModifiersState::empty(),
         }
     }
 
@@ -99,6 +103,9 @@ impl<D: HasDisplayHandle> WinitApp<D> {
                 NonZeroU32::new(bh).expect("bh >= 1"),
             ) {
                 eprintln!("warning: softbuffer resize failed: {e}");
+                self.animating = false;
+                self.dirty = false;
+                event_loop.set_control_flow(ControlFlow::Wait);
                 return;
             }
             self.surface_size = (bw, bh);
@@ -107,7 +114,12 @@ impl<D: HasDisplayHandle> WinitApp<D> {
             Some(p) if p.width() == bw && p.height() == bh => p,
             _ => match Pixmap::new(bw, bh) {
                 Some(p) => p,
-                None => return,
+                None => {
+                    self.animating = false;
+                    self.dirty = false;
+                    event_loop.set_control_flow(ControlFlow::Wait);
+                    return;
+                }
             },
         };
         let scale = bw as f32 / LOGICAL_W;
@@ -115,7 +127,11 @@ impl<D: HasDisplayHandle> WinitApp<D> {
         let animating = outcome.animating;
 
         let Ok(mut buffer) = surface.buffer_mut() else {
+            eprintln!("warning: softbuffer buffer_mut failed");
+            self.animating = false;
+            self.dirty = false;
             self.pixmap = Some(pix);
+            event_loop.set_control_flow(ControlFlow::Wait);
             return;
         };
         for (src, out) in pix.data().chunks_exact(4).zip(buffer.iter_mut()) {
@@ -130,15 +146,23 @@ impl<D: HasDisplayHandle> WinitApp<D> {
         }
         if let Err(e) = buffer.present() {
             eprintln!("warning: softbuffer present failed: {e}");
+            self.animating = false;
+            self.dirty = false;
+            self.pixmap = Some(pix);
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
         }
         self.pixmap = Some(pix);
 
         self.dirty = false;
         self.animating = animating;
         if animating {
-            // Bounded animation in progress: keep polling + redrawing
+            // Bounded animation in progress: pace frames at ~60fps via
+            // WaitUntil (about_to_wait requests the redraw on wake)
             // until Core reports it settled (<= ~1.45s by design).
-            event_loop.set_control_flow(ControlFlow::Poll);
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                Instant::now() + Duration::from_millis(16),
+            ));
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
@@ -280,6 +304,19 @@ impl<D: HasDisplayHandle> ApplicationHandler for WinitApp<D> {
             WindowEvent::RedrawRequested => {
                 if self.dirty || self.animating {
                     self.present(event_loop);
+                }
+            }
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers = m.state();
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                // Cmd+Q quits on macOS (this backend only compiles there).
+                #[cfg(target_os = "macos")]
+                if event.state == ElementState::Pressed
+                    && event.logical_key == Key::Character("q".into())
+                    && self.modifiers.super_key()
+                {
+                    event_loop.exit();
                 }
             }
             _ => {}

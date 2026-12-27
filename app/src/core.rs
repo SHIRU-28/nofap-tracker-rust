@@ -9,6 +9,7 @@
 //! - marks:    `data_dir()/nofap-tracker/data.json`
 //!   (Linux: `~/.local/share/nofap-tracker/data.json` — same as before)
 //! - settings: `config_dir()/nofap-tracker/settings.json`
+//!   (with `--data-dir <dir>`, settings live at `<dir>/settings.json` instead)
 //!
 //! Settings decision: `clear_mode` + `insights_mode` only. The old
 //! `output_index` field is *not* part of the cross-platform settings; the
@@ -39,7 +40,10 @@ pub struct Paths {
 }
 
 pub fn resolve_paths(data_dir_override: Option<PathBuf>) -> Paths {
-    let data_dir = data_dir_override.unwrap_or_else(|| {
+    // NOTE: an explicit --data-dir override also relocates settings.json
+    // next to data.json (settings_file = <override>/settings.json), so QA
+    // runs with a synthetic data dir never touch the real settings file.
+    let data_dir = data_dir_override.clone().unwrap_or_else(|| {
         dirs::data_dir()
             .unwrap_or_else(|| {
                 dirs::home_dir()
@@ -55,9 +59,13 @@ pub fn resolve_paths(data_dir_override: Option<PathBuf>) -> Paths {
                 .join(".config")
         })
         .join("nofap-tracker");
+    let settings_file = match &data_dir_override {
+        Some(dir) => dir.join("settings.json"),
+        None => config_dir.join("settings.json"),
+    };
     Paths {
         data_file: data_dir.join("data.json"),
-        settings_file: config_dir.join("settings.json"),
+        settings_file,
     }
 }
 
@@ -80,16 +88,42 @@ impl Default for SettingsData {
 
 pub fn atomic_write_json(path: &PathBuf, value: &serde_json::Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        }
     }
-    let tmp = path.with_extension("json.tmp");
+    // Unique tmp name (data.json.tmp.<pid>) so concurrent writers can't
+    // clobber each other's staging file.
+    let tmp_name = format!(
+        "{}.tmp.{}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("data.json"),
+        std::process::id()
+    );
+    let tmp = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(&tmp_name),
+        _ => PathBuf::from(&tmp_name),
+    };
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, text).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    // fsync the tmp file before rename so a crash cannot leave a torn file.
-    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&tmp) {
-        let _ = f.sync_all();
+    // Write + fsync the tmp file (errors propagated, not swallowed) before
+    // rename, so a crash cannot leave a torn destination file.
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)
+            .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        f.write_all(text.as_bytes())
+            .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        f.sync_all()
+            .map_err(|e| format!("fsync {}: {e}", tmp.display()))?;
     }
-    std::fs::rename(&tmp, path).map_err(|e| format!("rename to {}: {e}", path.display()))?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("rename to {}: {e}", path.display()));
+    }
     Ok(())
 }
 
@@ -120,10 +154,12 @@ pub fn load_marks(paths: &Paths) -> Marks {
 }
 
 pub fn load_settings(paths: &Paths) -> SettingsData {
-    match std::fs::read_to_string(&paths.settings_file) {
+    let mut settings = match std::fs::read_to_string(&paths.settings_file) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
         Err(_) => SettingsData::default(),
-    }
+    };
+    settings.insights_mode = settings.insights_mode.min(1);
+    settings
 }
 
 pub fn print_data_summary(marks: &Marks) {

@@ -1,5 +1,8 @@
 name: Build and package
 
+permissions:
+  contents: read
+
 on:
   push:
   pull_request:
@@ -43,7 +46,7 @@ jobs:
         run: cargo build --release --manifest-path app/Cargo.toml
 
       - name: Install cargo-packager
-        run: cargo install cargo-packager --locked
+        run: cargo install cargo-packager@0.11.8 --locked
 
       - name: Install NSIS (Windows)
         if: runner.os == 'Windows'
@@ -87,4 +90,4 @@ jobs:
             app/target/release/bundle/appimage/*.AppImage
             app/target/release/bundle/nsis/*.exe
             app/target/release/bundle/dmg/*.dmg
-          if-no-files-found: warn
+          if-no-files-found: error

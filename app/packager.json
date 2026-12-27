@@ -6,7 +6,7 @@
   "authors": [
     "SHIRU-28"
   ],
-  "description": "NoFap Tracker — cross-platform CPU-rendered widget (calendar, insights, milestones)",
+  "description": "NoFap Tracker \u2014 cross-platform CPU-rendered widget (calendar, insights, milestones)",
   "binaries": [
     {
       "path": "target/release/nofap-widget",
@@ -21,8 +21,6 @@
   ],
   "formats": [
     "deb",
-    "appimage",
-    "nsis",
     "dmg"
   ]
 }
