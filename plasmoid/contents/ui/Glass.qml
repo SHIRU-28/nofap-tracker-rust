@@ -12,7 +12,7 @@ Rectangle {
     id: g
     property real hi: 0.35
     property real rim: 1.0
-    property real dim: 0.04
+    property real dim: 0.08
     property color tint: "transparent"
 
     color: "transparent"
@@ -33,7 +33,7 @@ Rectangle {
         radius: Math.max(0, g.radius - 1)
         gradient: Gradient {
             orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.03 + g.hi * 0.05) }
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.02 + g.hi * 0.04) }
             GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.01) }
             GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.02) }
         }
