@@ -136,6 +136,8 @@ pub struct ViewParams<'a> {
     pub tab: usize,
     pub clear_mode: bool,
     pub insights_mode: u8,
+    /// Streak goal in days (Milestones tab; default 30, clamped by Core).
+    pub goal_days: u32,
     pub anim: &'a AnimState,
     pub hover: Option<(f64, f64)>,
     pub pressed: Option<(f64, f64)>,
@@ -1352,15 +1354,36 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
                 start += frac * 360.0;
             }
         }
-        ctx.text_cx(
-            &format!("{}%", s.pct),
-            cx,
-            cy + 8.0,
-            36.0,
-            true,
-            col(C_WHITE, 1.0),
-        );
-        ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, false, col(C_WHITE, 0.9));
+        if s.total == 0 {
+            // Honest empty state: "0% CLEAN" would read as a measured
+            // failure on a fresh install with nothing logged yet.
+            ctx.text_cx(
+                "No days tracked yet",
+                cx,
+                cy + 2.0,
+                12.0,
+                false,
+                col(C_WHITE, 0.95),
+            );
+            ctx.text_cx(
+                "MARK A DAY TO BEGIN",
+                cx,
+                cy + 17.0,
+                8.0,
+                false,
+                col(C_MUTED, 0.9),
+            );
+        } else {
+            ctx.text_cx(
+                &format!("{}%", s.pct),
+                cx,
+                cy + 8.0,
+                36.0,
+                true,
+                col(C_WHITE, 1.0),
+            );
+            ctx.text_cx("CLEAN", cx, cy + 24.0, 10.0, false, col(C_WHITE, 0.9));
+        }
     }
     y += 186.0 + 18.0;
 
@@ -1647,7 +1670,10 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     // ONE ring: faint full track, progress arc same radius/width (below).
     // (No halo blob — it read as a solid circle behind the hexagon.)
     ctx.stroke_circle(cx, cy, 92.0, col(C_WHITE, 0.20), 7.0);
-    let pct = (streak as f32 / 30.0).min(1.0);
+    // Streak goal is configurable (settings.json / --goal-days, default
+    // 30); Core clamps it to 1..=3650, but guard the division anyway.
+    let goal = p.goal_days.max(1);
+    let pct = (streak as f32 / goal as f32).min(1.0);
     let sweep = p.anim.view_progress(1400, p.now) * pct * 359.9;
     ctx.stroke_arc(cx, cy, 92.0, -90.0, sweep, col(C_MINT, 1.0), 7.0);
 
@@ -1760,14 +1786,16 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         col(C_WHITE, 0.75),
     );
 
-    let headline = if streak >= 30 {
-        "30+ Day Streak".to_string()
+    // Headline/sub thresholds mirror MilestonesView.qml (goal-relative).
+    let headline = if streak >= goal {
+        format!("{goal}+ Day Streak")
     } else {
         format!("{streak} Day Streak")
     };
-    let sub = if streak >= 30 {
+    let almost_there = (goal as f32 * 2.0 / 3.0).round() as u32;
+    let sub = if streak >= goal {
         "Legendary. You did it!"
-    } else if streak >= 20 {
+    } else if streak >= almost_there {
         "Almost there\u{2026}"
     } else if streak > 0 {
         "You\u{2019}re on a roll!"
@@ -1777,9 +1805,20 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     ctx.text_cx(&headline, cx, 310.0, 20.0, false, col(C_WHITE, 1.0));
     ctx.text_cx(sub, cx, 332.0, 13.0, false, col(C_MUTED, 0.95));
 
-    // ---- rung cards 7 / 14 / 21 / 30 ----
-    let rungs = [7u32, 14, 21, 30];
-    let card_w = (CONTENT_W - 7.0 * 3.0) / 4.0;
+    // ---- rung cards (MilestonesView.qml formula: 7/14/21 scaled by
+    // goal/30, then the goal itself, deduped for small goals) ----
+    let mut rungs: Vec<u32> = Vec::new();
+    for r in [
+        ((goal as f32 * 7.0 / 30.0).round() as u32).max(1),
+        ((goal as f32 * 14.0 / 30.0).round() as u32).max(1),
+        ((goal as f32 * 21.0 / 30.0).round() as u32).max(1),
+        goal,
+    ] {
+        if !rungs.contains(&r) {
+            rungs.push(r);
+        }
+    }
+    let card_w = (CONTENT_W - 7.0 * (rungs.len() as f32 - 1.0)) / rungs.len() as f32;
     let card_h = 60.0;
     let ry = 352.0;
     let elapsed_ms = p.now.duration_since(p.anim.view_start).as_millis() as f32;
@@ -1836,7 +1875,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         col(C_WHITE, 1.0),
     );
     ctx.text(
-        "Reach a 30 day streak",
+        &format!("Reach a {goal} day streak"),
         PAD + 16.0,
         gy + 44.0,
         12.0,
@@ -1844,14 +1883,15 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
         col(C_MUTED, 0.9),
     );
     // value group right-aligned with a true 16px inset inside the card:
-    // measure both parts so "/ 30" never clips past the card edge.
+    // measure both parts so the "/ goal" suffix never clips past the edge.
     {
-        let val = format!("{}", streak.min(30));
-        let suf_w = ctx.text_w("/ 30", 12.0, false);
+        let val = format!("{}", streak.min(goal));
+        let suffix = format!("/ {goal}");
+        let suf_w = ctx.text_w(&suffix, 12.0, false);
         let right_edge = PAD + CONTENT_W - 16.0;
         let suf_x = right_edge - suf_w;
         ctx.text_right(&val, suf_x - 4.0, gy + 36.0, 24.0, true, col(C_WHITE, 1.0));
-        ctx.text("/ 30", suf_x, gy + 36.0, 12.0, false, col(C_WHITE, 0.9));
+        ctx.text(&suffix, suf_x, gy + 36.0, 12.0, false, col(C_WHITE, 0.9));
     }
     let bx = PAD + 16.0;
     let bw = CONTENT_W - 32.0;

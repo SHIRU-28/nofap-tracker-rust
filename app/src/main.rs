@@ -35,6 +35,7 @@ OPTIONS:
       --anchor <where>        top-right (default) | bottom-right | top-left | bottom-left (Linux only)
       --tab <name>            Start on calendar | insights | milestones (QA)
       --insights-mode <0|1>   Start insights in month (0) or all-time (1) mode (QA)
+      --goal-days <n>         Set streak goal in days (default 30) and save it
       --render-png <path>     Render one settled frame to PNG and exit (QA)
   -h, --help                  Show this help
   -V, --version               Show version
@@ -94,6 +95,10 @@ fn main() {
             "--render-png" => {
                 i += 1;
                 mode_render_png = args.get(i).map(PathBuf::from);
+            }
+            "--goal-days" => {
+                i += 1;
+                opts.goal_days = args.get(i).and_then(|s| s.parse::<u32>().ok());
             }
             other => {
                 eprintln!("unknown argument: {other}\n\n{USAGE}");

@@ -308,6 +308,9 @@ ViewBase {
                     Counter {
                         id: donutPct
                         anchors.horizontalCenter: parent.horizontalCenter
+                        // With nothing logged, "0% CLEAN" would read as a
+                        // measured result — show the neutral empty state.
+                        visible: ins.stats.total > 0
                         value: ins.stats.pct
                         suffix: "%"
                         font.pixelSize: 36
@@ -316,11 +319,20 @@ ViewBase {
                     }
                     Tx {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "CLEAN"
-                        font.pixelSize: 10
+                        text: ins.stats.total > 0 ? "CLEAN" : "No days tracked yet"
+                        font.pixelSize: ins.stats.total > 0 ? 10 : 13
                         font.weight: Font.Medium
-                        font.letterSpacing: 1.5
+                        font.letterSpacing: ins.stats.total > 0 ? 1.5 : 0
                         color: Qt.rgba(1, 1, 1, 0.9)
+                    }
+                    Tx {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: ins.stats.total === 0
+                        text: "MARK A DAY TO BEGIN"
+                        font.pixelSize: 8
+                        font.weight: Font.Medium
+                        font.letterSpacing: 1.2
+                        color: Qt.rgba(1, 1, 1, 0.65)
                     }
                 }
             }

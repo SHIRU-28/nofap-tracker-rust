@@ -69,12 +69,24 @@ pub fn resolve_paths(data_dir_override: Option<PathBuf>) -> Paths {
     }
 }
 
+/// Upper bound for the configurable streak goal (plasmoid goal is
+/// unbounded; this only guards against corrupt settings values).
+pub const GOAL_DAYS_MAX: u32 = 3650;
+
+fn default_goal_days() -> u32 {
+    30
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SettingsData {
     #[serde(default)]
     pub clear_mode: bool,
     #[serde(default)]
     pub insights_mode: u8,
+    /// Streak goal in days for the Milestones tab (default 30, clamped
+    /// 1..=GOAL_DAYS_MAX on load). Mirrors the plasmoid's goalDays config.
+    #[serde(default = "default_goal_days")]
+    pub goal_days: u32,
 }
 
 impl Default for SettingsData {
@@ -82,6 +94,7 @@ impl Default for SettingsData {
         Self {
             clear_mode: false,
             insights_mode: 0,
+            goal_days: default_goal_days(),
         }
     }
 }
@@ -159,6 +172,7 @@ pub fn load_settings(paths: &Paths) -> SettingsData {
         Err(_) => SettingsData::default(),
     };
     settings.insights_mode = settings.insights_mode.min(1);
+    settings.goal_days = settings.goal_days.clamp(1, GOAL_DAYS_MAX);
     settings
 }
 
@@ -195,6 +209,8 @@ pub struct RunOptions {
     pub anchor: String,
     pub initial_tab: usize,
     pub initial_insights_mode: Option<u8>,
+    /// `--goal-days N`: set (and persist) the streak goal.
+    pub goal_days: Option<u32>,
 }
 
 impl Default for RunOptions {
@@ -205,6 +221,7 @@ impl Default for RunOptions {
             anchor: "top-right".to_string(),
             initial_tab: 0,
             initial_insights_mode: None,
+            goal_days: None,
         }
     }
 }
@@ -284,6 +301,12 @@ impl Core {
         let mut settings = load_settings(&paths);
         if let Some(m) = opts.initial_insights_mode {
             settings.insights_mode = m;
+        }
+        if let Some(g) = opts.goal_days {
+            settings.goal_days = g.clamp(1, GOAL_DAYS_MAX);
+            if let Err(e) = save_settings(&paths, &settings) {
+                eprintln!("warning: {e}");
+            }
         }
         let marks = load_marks(&paths);
         Ok(Self::new(fonts, paths, settings, marks, opts.initial_tab))
@@ -536,6 +559,7 @@ impl Core {
             tab: self.tab,
             clear_mode: self.settings.clear_mode,
             insights_mode: self.settings.insights_mode,
+            goal_days: self.settings.goal_days,
             anim: &self.anim,
             hover: self.hover,
             pressed: self.pressed,
@@ -549,5 +573,42 @@ impl Core {
             animating,
             just_settled,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings_from(json: &str) -> SettingsData {
+        // Mirror load_settings' clamping without touching the filesystem.
+        let mut s: SettingsData = serde_json::from_str(json).unwrap_or_default();
+        s.insights_mode = s.insights_mode.min(1);
+        s.goal_days = s.goal_days.clamp(1, 3650);
+        s
+    }
+
+    #[test]
+    fn goal_days_defaults_to_30() {
+        assert_eq!(SettingsData::default().goal_days, 30);
+        assert_eq!(settings_from("{}").goal_days, 30);
+        assert_eq!(settings_from("{\"clear_mode\":true}").goal_days, 30);
+    }
+
+    #[test]
+    fn goal_days_clamps_to_sane_range() {
+        assert_eq!(settings_from("{\"goal_days\":0}").goal_days, 1);
+        assert_eq!(settings_from("{\"goal_days\":7}").goal_days, 7);
+        assert_eq!(settings_from("{\"goal_days\":999999}").goal_days, 3650);
+    }
+
+    #[test]
+    fn goal_days_roundtrips() {
+        let s = SettingsData {
+            goal_days: 90,
+            ..Default::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(settings_from(&text).goal_days, 90);
     }
 }
