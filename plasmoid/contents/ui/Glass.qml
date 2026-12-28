@@ -12,7 +12,7 @@ Rectangle {
     id: g
     property real hi: 0.35
     property real rim: 1.0
-    property real dim: 0.08
+    property real dim: 0.20
     property color tint: "transparent"
 
     color: "transparent"

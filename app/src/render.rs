@@ -495,8 +495,8 @@ impl<'a> Ctx<'a> {
         self.hits.push(HitRect { x, y, w, h, action });
     }
     /// Crystal-clear inner card (plasmoid Glass defaults): barely-there white
-    /// fill (top stop 0.02+hi*0.04, Glass.qml), legibility dim 0.08
-    /// (0.044 top -> 0.08), soft top sheen, specular rim and a faint bottom
+    /// fill (top stop 0.02+hi*0.04, Glass.qml), legibility dim 0.20
+    /// (0.11 top -> 0.20), soft top sheen, specular rim and a faint bottom
     /// shade. `hi` is the sheen intensity passed by callers (0.14..0.38).
     fn glass(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32) {
         self.glass_impl(x, y, w, h, r, hi, None);
@@ -504,7 +504,7 @@ impl<'a> Ctx<'a> {
 
     fn glass_impl(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, hi: f32, tint: Option<Color>) {
         // QML Glass stack order (rim=1.0 default for inner cards): barely-
-        // there white fill (inset 1), legibility dim 0.08 over it, optional
+        // there white fill (inset 1), legibility dim 0.20 over it, optional
         // tint, top sheen, diagonal sweep, bottom shade, specular rim.
         let path = self.rr_path(x, y, w, h, r);
         let inner = self.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, (r - 1.0).max(0.0));
@@ -525,8 +525,8 @@ impl<'a> Ctx<'a> {
             y,
             h,
             &[
-                (0.0, col((0, 0, 0), 0.08 * 0.55)),
-                (1.0, col((0, 0, 0), 0.08)),
+                (0.0, col((0, 0, 0), 0.20 * 0.55)),
+                (1.0, col((0, 0, 0), 0.20)),
             ],
         );
         if let Some(t) = tint {
@@ -1255,13 +1255,13 @@ fn with_alpha(c: Color, f: f32) -> Color {
 
 fn day_cell_colors(st: &str, hovered: bool, _clear: bool) -> (Color, Color, Color) {
     if st.is_empty() {
-        let fill = col(C_WHITE, if hovered { 0.20 } else { 0.13 });
-        let border = col(C_WHITE, 0.32);
+        let fill = col(C_WHITE, if hovered { 0.36 } else { 0.30 });
+        let border = col(C_WHITE, 0.55);
         (fill, border, col(C_WHITE, 0.9))
     } else {
         let rgb = crystal_rgb(st);
-        let fill = col(rgb, if hovered { 0.52 } else { 0.45 });
-        let border = col(rgb, 0.68);
+        let fill = col(rgb, if hovered { 0.66 } else { 0.60 });
+        let border = col(rgb, 0.85);
         (fill, border, col(C_WHITE, 1.0))
     }
 }
@@ -1916,7 +1916,7 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
     let y = DOCK_Y;
     let w = LOGICAL_W - 2.0 * x;
     let h = 52.0;
-    // dock panel: crystal glass, hi=0.38 rim=1.3 dim=0.42 (main.qml).
+    // dock panel: crystal glass, hi=0.38 rim=1.3 dim=0.48 (main.qml).
     // QML order: white fill (inset 1, top 0.02+0.38*0.04) then dim over it.
     let dock_path = ctx.rr_path(x, y, w, h, 24.0);
     let dock_inner = ctx.rr_path(x + 1.0, y + 1.0, w - 2.0, h - 2.0, 23.0);
@@ -1937,8 +1937,8 @@ fn draw_dock(ctx: &mut Ctx, p: &ViewParams) {
         y,
         h,
         &[
-            (0.0, col((0, 0, 0), 0.42 * 0.55)),
-            (1.0, col((0, 0, 0), 0.42)),
+            (0.0, col((0, 0, 0), 0.48 * 0.55)),
+            (1.0, col((0, 0, 0), 0.48)),
         ],
     );
     // dock sheen (hi=0.38: 0.095 -> 0.02 at 55% -> 0 over the top half)
