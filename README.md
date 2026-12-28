@@ -16,7 +16,7 @@
   <a href="https://github.com/SHIRU-28/nofap-tracker-rust/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/SHIRU-28/nofap-tracker-rust/total" /></a>
   <a href="https://github.com/SHIRU-28/nofap-tracker-rust/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/SHIRU-28/nofap-tracker-rust/build.yml?branch=master" /></a>
   <img alt="Platforms: Linux, Windows, macOS" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-blue" />
-  <a href="LICENSE"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/github/license/SHIRU-28/nofap-tracker-rust" /></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/SHIRU-28/nofap-tracker-rust" /></a>
 </p>
 
 ---
@@ -166,8 +166,10 @@ category `NoFapTracker`), as described above.
 
 Notes on the cross-platform app's settings:
 
-- **Interoperability:** the app stores only `clear_mode` and
-  `insights_mode` in `settings.json`. The legacy `output_index` field read
+- **Interoperability:** the app stores `clear_mode`, `insights_mode` and
+  `goal_days` (streak goal, default 30) in `settings.json` — set it with
+  `--goal-days <n>` or edit the file directly (values clamp to 1..=3650).
+  The legacy `output_index` field read
   by the original Wayland standalone is dropped here — on Linux you pick
   the output with the launcher flag instead (`--output-index N`, plus
   `--anchor`), so an old `settings.json` containing `output_index` still
@@ -193,6 +195,73 @@ cargo test --manifest-path app/Cargo.toml   # cross-platform app (model tests)
 cargo test                                  # root standalone (date math + streak/insights logic)
 ```
 
+## Architecture
+
+```
+plasmoid/            KDE Plasma 6 widget (QML) — the visual source of truth
+app/                 Cross-platform Rust app (binary: nofap-widget)
+  src/core.rs        Platform-free state: settings/data paths, persistence,
+                     hit-testing, actions, midnight rollover
+  src/render.rs      All drawing (tiny-skia, logical 380×620 + scale):
+                     glass panels, Calendar / Insights / Milestones, dock
+  src/model.rs       Marks, dates, streaks, insights statistics
+  src/text.rs        ab_glyph text rendering with system-font discovery
+  src/platform/      Per-OS backends, all redraw-on-demand:
+                       linux.rs    Wayland layer-shell (smithay-client-toolkit)
+                       windows.rs  Win32 layered window (per-pixel alpha)
+                       winit_soft.rs  macOS winit + softbuffer (accessory app)
+src/                 Original Rust/Wayland standalone (kept untouched)
+```
+
+Data flows one way: a backend delivers pointer/wheel events to `Core`,
+`Core` updates marks/settings (atomic JSON writes), and the next frame is
+rendered only when something changed or a bounded animation is running —
+which is why idle CPU/GPU sits at ~0%.
+
+## Usage
+
+- **Mark a day:** click it to cycle empty → clean ✓ → edge − → relapse ✗ →
+  empty. The paintbrush button toggles *clear mode* (clicks erase instead).
+  Statistics are computed from logged days only — nothing is inferred for
+  unmarked days.
+- **Move between months:** chevron buttons, mouse wheel, or *Today* to jump
+  back to the current month.
+- **Insights:** *This month* averages only the displayed month; *All time*
+  uses every logged day. Percentages are always shares of logged days, so
+  a fresh install shows "No days tracked yet" instead of a misleading 0%.
+- **Milestones goal:** plasmoid — right-click → *Configure…* → streak
+  goal. Rust app — `--goal-days <n>` (persisted), or edit `goal_days` in
+  `settings.json`. Milestone rungs scale with the goal (for 30: 7/14/21/30).
+- **Import/export:** copy `data.json` anywhere to back up; restore with
+  `--import-data <path>` (accepts the plasmoid's QML marks format).
+  `--check-data` prints a summary without opening a window.
+
+## FAQ & Troubleshooting
+
+- **The widget doesn't show on Linux.** It needs a Wayland compositor with
+  `wlr-layer-shell` support (KWin, wlroots-based compositors…). On X11 use
+  the KDE plasmoid instead. Check `--output-index` on multi-monitor setups.
+- **macOS blocks the app.** It isn't notarized: right-click → *Open* →
+  *Open anyway*, or `xattr -dr com.apple.quarantine "/Applications/NoFap Tracker.app"`.
+  The build is Apple Silicon; Intel Macs should build from source.
+- **Windows SmartScreen warns.** The installer is unsigned; choose
+  *More info → Run anyway*.
+- **The date didn't flip at midnight.** The widget redraws on demand (idle
+  = no CPU), so it refreshes on the next interaction — click or hover and
+  the new day shows.
+- **Can I move the widget?** Linux: `--anchor <corner>`. Windows/macOS: it
+  pins to the configured corner at launch (top-right by default; macOS and
+  Windows accept the same `--anchor` values as Linux).
+- **Where is my data?** See *Data locations* above. It never leaves your
+  machine; there is no account, sync, or telemetry.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build/test instructions and the
+project layout.
+
 ## License
 
-GPL-2.0-or-later.
+MIT — see [LICENSE](LICENSE). The embedded DejaVu fonts
+(`app/assets/fonts/`) remain under their own license
+(`app/assets/fonts/LICENSE-DejaVu.txt`).
