@@ -38,7 +38,7 @@ Section "NoFap Tracker"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "DisplayIcon" "$INSTDIR\nofap-widget.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "DisplayVersion" "1.0.0"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "DisplayVersion" "1.1.0"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "Publisher" "SHIRU-28"
   ; EstimatedSize is in KB; keep roughly in sync with the built exe size.
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoFapTracker" "EstimatedSize" 2500

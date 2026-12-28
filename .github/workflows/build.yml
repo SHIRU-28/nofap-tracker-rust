@@ -27,11 +27,14 @@ jobs:
             artifact: macos-dmg
 
     steps:
+      # Actions pinned by full SHA (supply-chain hardening); update
+      # deliberately. checkout v4 = 11d5960…, upload-artifact v4 = ea165f8…,
+      # rust-toolchain stable = e3de266….
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Install Linux build deps
         if: runner.os == 'Linux'
@@ -40,10 +43,13 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libwayland-dev
 
       - name: Test (app/)
-        run: cargo test --manifest-path app/Cargo.toml
+        run: cargo test --locked --manifest-path app/Cargo.toml
+
+      - name: Test (root standalone)
+        run: cargo test --locked
 
       - name: Build release (app/)
-        run: cargo build --release --manifest-path app/Cargo.toml
+        run: cargo build --release --locked --manifest-path app/Cargo.toml
 
       - name: Install cargo-packager
         run: cargo install cargo-packager@0.11.8 --locked
@@ -77,17 +83,15 @@ jobs:
         run: '& "C:\Program Files (x86)\NSIS\makensis.exe" "packager\installer.nsi"'
 
       - name: Upload artifacts (${{ matrix.artifact }})
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nofap-tracker-${{ matrix.artifact }}
           path: |
             app/*.deb
-            app/*.AppImage
             app/*.exe
             app/*.dmg
             app/packager/*.exe
             app/target/release/bundle/deb/*.deb
-            app/target/release/bundle/appimage/*.AppImage
             app/target/release/bundle/nsis/*.exe
             app/target/release/bundle/dmg/*.dmg
           if-no-files-found: error

@@ -168,7 +168,7 @@ Notes on the cross-platform app's settings:
 
 - **Interoperability:** the app stores `clear_mode`, `insights_mode` and
   `goal_days` (streak goal, default 30) in `settings.json` — set it with
-  `--goal-days <n>` or edit the file directly (values clamp to 1..=3650).
+  `--goal-days <n>` or edit the file directly (values clamp to 1..=365, matching the plasmoid's config cap).
   The legacy `output_index` field read
   by the original Wayland standalone is dropped here — on Linux you pick
   the output with the launcher flag instead (`--output-index N`, plus
