@@ -55,20 +55,20 @@ Grab the installer for your OS from the
 [**latest release**](https://github.com/SHIRU-28/nofap-tracker-rust/releases/latest):
 
 - **Linux (`.deb`)** —
-  [nofap-tracker_1.0.0_linux_amd64.deb](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_linux_amd64.deb):
-  `sudo dpkg -i nofap-tracker_1.0.0_linux_amd64.deb` (or install with your
+  [nofap-tracker_1.1.0_linux_amd64.deb](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_linux_amd64.deb):
+  `sudo dpkg -i nofap-tracker_1.1.0_linux_amd64.deb` (or install with your
   package manager). (No AppImage ships yet — it can be built from source,
   see below; the `.deb` covers Linux installs.) On Linux the widget is a
   Wayland layer-shell overlay pinned to a screen corner; use
   `--anchor top-right|bottom-right|top-left|bottom-left` to move it.
 - **Windows** —
-  [nofap-tracker_1.0.0_windows_setup.exe](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_windows_setup.exe):
+  [nofap-tracker_1.1.0_windows_setup.exe](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_windows_setup.exe):
   run the NSIS installer and follow the wizard. The widget window is
   undecorated, transparent, always-on-top, and does not appear in the
   taskbar. (Unsigned build — SmartScreen may warn on first run; choose
   *More info → Run anyway*.)
 - **macOS** —
-  [nofap-tracker_1.0.0_macos_apple-silicon.dmg](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.0.0/nofap-tracker_1.0.0_macos_apple-silicon.dmg):
+  [nofap-tracker_1.1.0_macos_apple-silicon.dmg](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_macos_apple-silicon.dmg):
   open the `.dmg` and drag **NoFap Tracker.app** to `Applications`. Apple
   Silicon build; on Intel Macs build from source (below). The app is not
   notarized/signed, so Gatekeeper may block the first launch: right-click
@@ -132,7 +132,7 @@ cd app && cargo packager --formats dmg         --config "$(cat packager.json)"  
 # is broken upstream — CI ships a manual NSIS build and the Linux .deb only;
 # packager.json therefore lists only deb+dmg):
 & "C:\Program Files (x86)\NSIS\makensis.exe" packager\installer.nsi          # Windows
-# installers land in app/ (e.g. nofap-widget_1.0.0_amd64.deb)
+# installers land in app/ (e.g. nofap-widget_1.1.0_amd64.deb)
 ```
 
 (The config is passed as a raw JSON string because cargo-packager 0.11.x
