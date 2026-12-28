@@ -191,8 +191,17 @@ impl WinState {
 
         // tiny-skia premultiplied RGBA -> DIB memory order BGRA (premultiplied),
         // which is exactly what UpdateLayeredWindow(ULW_ALPHA) expects.
+        // Checked byte count: bw/bh derive from OS-supplied DPI, so never
+        // let i32 multiplication overflow into a bogus slice length.
+        let Some(byte_len) = (bw as usize)
+            .checked_mul(bh as usize)
+            .and_then(|n| n.checked_mul(4))
+        else {
+            self.note_present_failure();
+            return;
+        };
         unsafe {
-            let dst = std::slice::from_raw_parts_mut(bits, (bw * bh * 4) as usize);
+            let dst = std::slice::from_raw_parts_mut(bits, byte_len);
             for (src, d) in pix.data().chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
                 d[0] = src[2];
                 d[1] = src[1];
@@ -290,7 +299,13 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
 unsafe fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         if msg == WM_NCCREATE {
-            let cs = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
+            let cs_ptr = lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW;
+            if cs_ptr.is_null() {
+                // Cannot recover the state pointer; accept creation but
+                // leave userdata unset (later messages take DefWindowProc).
+                return LRESULT(1);
+            }
+            let cs = &*cs_ptr;
             let state_ptr = cs.lpCreateParams as *mut WinState;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr as isize);
             return LRESULT(1);
@@ -384,16 +399,19 @@ unsafe fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
                 if dpi != 0 {
                     state.scale = dpi as f32 / 96.0;
                 }
-                let rect = &*(lparam.0 as *const RECT);
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOPMOST),
-                    rect.left,
-                    rect.top,
-                    rect.right - rect.left,
-                    rect.bottom - rect.top,
-                    SWP_NOACTIVATE,
-                );
+                let rect_ptr = lparam.0 as *const RECT;
+                if !rect_ptr.is_null() {
+                    let rect = &*rect_ptr;
+                    let _ = SetWindowPos(
+                        hwnd,
+                        Some(HWND_TOPMOST),
+                        rect.left,
+                        rect.top,
+                        rect.right - rect.left,
+                        rect.bottom - rect.top,
+                        SWP_NOACTIVATE,
+                    );
+                }
                 state.dirty = true;
                 state.present();
                 LRESULT(0)

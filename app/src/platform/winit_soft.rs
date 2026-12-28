@@ -10,8 +10,8 @@
 //!
 //! Window: 380x620 logical (matches `render::LOGICAL_W/H`), transparent,
 //! undecorated, non-resizable, always-on-top. Position is best-effort
-//! top-right of the primary monitor (per `RunOptions.anchor`); the OS may
-//! adjust undecorated windows (documented in the Task 2 report).
+//! top-right of the primary monitor (per `RunOptions.anchor`, inset
+//! below the menu bar); the OS may still adjust undecorated windows.
 //!
 //! Pixel conversion: softbuffer 0.4 exposes a `[u32]` buffer
 //! (`0xAARRGGBB` per its examples; there is no Format enum in 0.4.x).

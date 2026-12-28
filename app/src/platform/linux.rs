@@ -62,7 +62,13 @@ impl LinuxApp {
         let bh = (LOGICAL_H * scale as f32).round() as u32;
         let mut pix = match self.pixmap.take() {
             Some(p) if p.width() == bw && p.height() == bh => p,
-            _ => Pixmap::new(bw, bh).expect("pixmap allocation failed"),
+            _ => match Pixmap::new(bw, bh) {
+                Some(p) => p,
+                None => {
+                    eprintln!("error: pixmap allocation failed ({bw}x{bh})");
+                    std::process::exit(1);
+                }
+            },
         };
         let outcome = self.core.render(&mut pix, scale as f32);
         if outcome.just_settled {
@@ -73,10 +79,16 @@ impl LinuxApp {
         }
 
         let stride = bw as i32 * 4;
-        let (buffer, canvas) = self
+        let (buffer, canvas) = match self
             .pool
             .create_buffer(bw as i32, bh as i32, stride, wl_shm::Format::Argb8888)
-            .expect("create shm buffer");
+        {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: create shm buffer failed: {e}");
+                std::process::exit(1);
+            }
+        };
         // tiny-skia stores premultiplied RGBA bytes; wl_shm Argb8888 on LE
         // expects B,G,R,A in memory — swap R and B.
         for (src, dst) in pix.data().chunks_exact(4).zip(canvas.chunks_exact_mut(4)) {
@@ -91,7 +103,10 @@ impl LinuxApp {
         if outcome.animating {
             surface.frame(qh, FrameCallbackData(surface.clone()));
         }
-        buffer.attach_to(surface).expect("attach buffer");
+        if let Err(e) = buffer.attach_to(surface) {
+            eprintln!("error: attach buffer failed: {e}");
+            std::process::exit(1);
+        }
         layer.commit();
     }
 }
@@ -313,12 +328,28 @@ pub fn run(opts: &RunOptions) {
     };
     let qh = event_queue.handle();
 
-    let compositor = CompositorState::bind(&globals, &qh).expect("wl_compositor is not available");
-    let layer_shell = LayerShell::bind(&globals, &qh).expect("wlr-layer-shell is not available");
-    let shm = Shm::bind(&globals, &qh).expect("wl_shm is not available");
+    // Startup failures (e.g. a compositor without wlr-layer-shell, such
+    // as GNOME/Mutter) must be a clean error + exit, not a panic.
+    macro_rules! bind_or_exit {
+        ($expr:expr, $what:expr) => {
+            match $expr {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: {} is not available: {e}", $what);
+                    std::process::exit(1);
+                }
+            }
+        };
+    }
+    let compositor = bind_or_exit!(CompositorState::bind(&globals, &qh), "wl_compositor");
+    let layer_shell = bind_or_exit!(
+        LayerShell::bind(&globals, &qh),
+        "wlr-layer-shell (requires a Wayland compositor with layer-shell support, e.g. KWin or wlroots; on other desktops use the KDE plasmoid)"
+    );
+    let shm = bind_or_exit!(Shm::bind(&globals, &qh), "wl_shm");
 
     let pool_bytes = (LOGICAL_W as usize) * (LOGICAL_H as usize) * 4 * 4;
-    let pool = SlotPool::new(pool_bytes, &shm).expect("failed to create shm pool");
+    let pool = bind_or_exit!(SlotPool::new(pool_bytes, &shm), "shm pool");
 
     let mut app = LinuxApp {
         registry_state: RegistryState::new(&globals),

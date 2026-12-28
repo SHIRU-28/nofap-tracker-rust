@@ -222,7 +222,11 @@ pub fn today_local() -> SimpleDate {
         let mut t: libc::time_t = 0;
         libc::time(&mut t);
         let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&t, &mut tm);
+        // localtime_r returns null on failure (leaving tm zeroed, which
+        // would yield an invalid 1900-01-00 date) — fall back to epoch.
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return SimpleDate::new(1970, 0, 1);
+        }
         SimpleDate {
             y: tm.tm_year + 1900,
             m0: tm.tm_mon as u32,
