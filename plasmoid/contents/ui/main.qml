@@ -26,6 +26,9 @@ PlasmoidItem {
 
     // ---------- state ----------
     property var marks: ({})
+    // Marks as last loaded/saved — merge base so two widget instances
+    // sharing this QSettings category don't overwrite each other's edits.
+    property var savedMarks: ({})
     property int displayYear: new Date().getFullYear()
     property int displayMonth: new Date().getMonth()
     property int todayDay: new Date().getDate()
@@ -41,10 +44,6 @@ PlasmoidItem {
     property int currentStreakValue: 0
     property int bestStreakValue: 0
     property int monthCleanValue: 0
-    property int totalClean: 0
-    property int totalLogged: 0
-    property var cleanByDay: [0, 0, 0, 0, 0, 0, 0]
-    property var relapseByDay: [0, 0, 0, 0, 0, 0, 0]
 
     property Item fxLayer: null
 
@@ -83,6 +82,7 @@ PlasmoidItem {
             }
         }
         marks = newMarks
+        savedMarks = copyMarks(newMarks)
         clearMode = settings.savedClearMode || false
         insightsMode = settings.savedInsightsMode === 1 ? 1 : 0
         if (migrated) save()
@@ -98,8 +98,12 @@ PlasmoidItem {
         onTriggered: {
             var now = new Date()
             if (now.getDate() !== todayDay || now.getMonth() !== todayMonth || now.getFullYear() !== todayYear) {
+                // Only follow the calendar forward if the user was viewing
+                // the old current month (matches the Rust app) — browsing
+                // another month must not snap back at midnight.
+                var wasViewingCurrent = (displayYear === todayYear && displayMonth === todayMonth)
                 todayDay = now.getDate(); todayMonth = now.getMonth(); todayYear = now.getFullYear()
-                if (displayMonth !== todayMonth || displayYear !== todayYear) {
+                if (wasViewingCurrent) {
                     displayMonth = todayMonth; displayYear = todayYear; navTick++
                 }
                 recalc()
@@ -114,8 +118,54 @@ PlasmoidItem {
         if (st === "bad") return "relapse"
         return st
     }
+    function copyMarks(src) {
+        var o = {}
+        for (var k in src) {
+            if (src[k] && typeof src[k] === "object") {
+                o[k] = {}
+                for (var d in src[k]) o[k][d] = src[k][d]
+            }
+        }
+        return o
+    }
     function save() {
-        settings.marksJson = JSON.stringify(marks)
+        // Three-way merge against the stored JSON (mirrors the Rust
+        // app's persist_marks): edits another instance made since our
+        // load survive; our changes vs the snapshot (incl. deletions)
+        // win conflicts.
+        var stored = {}
+        try {
+            var p = JSON.parse(settings.marksJson || "{}")
+            if (p && typeof p === "object" && !Array.isArray(p)) stored = p
+        } catch (e) { stored = {} }
+        var merged = copyMarks(stored)
+        for (var mk in savedMarks) {
+            for (var dk in savedMarks[mk]) {
+                var mv = (marks[mk] && marks[mk][dk] !== undefined) ? marks[mk][dk] : null
+                if (mv !== savedMarks[mk][dk]) {
+                    if (!merged[mk]) merged[mk] = {}
+                    if (mv === null) delete merged[mk][dk]
+                    else merged[mk][dk] = mv
+                }
+            }
+        }
+        for (var mk2 in marks) {
+            for (var dk2 in marks[mk2]) {
+                var was = savedMarks[mk2] && savedMarks[mk2][dk2] !== undefined
+                if (!was) {
+                    if (!merged[mk2]) merged[mk2] = {}
+                    merged[mk2][dk2] = marks[mk2][dk2]
+                }
+            }
+        }
+        for (var mk3 in merged) {
+            var any = false
+            for (var dk3 in merged[mk3]) { any = true; break }
+            if (!any) delete merged[mk3]
+        }
+        marks = merged
+        savedMarks = copyMarks(merged)
+        settings.marksJson = JSON.stringify(merged)
         settings.savedClearMode = clearMode
         settings.savedInsightsMode = insightsMode
     }
@@ -234,34 +284,12 @@ PlasmoidItem {
             }
         }
 
-        var cb = [0,0,0,0,0,0,0], rb = [0,0,0,0,0,0,0], tc = 0, tl = 0
-        for (var k in marks) {
-            if (!marks[k] || typeof marks[k] !== "object") continue
-            var p = k.split("-")
-            if (p.length !== 2) continue
-            var yy = parseInt(p[0]), mm = parseInt(p[1])
-            if (!isFinite(yy) || !isFinite(mm) || mm < 0 || mm > 11) continue
-            for (var dk in marks[k]) {
-                var st2 = normalizeState(marks[k][dk])
-                if (!st2) continue
-                var dn = parseInt(dk)
-                if (!isFinite(dn) || dn < 1 || dn > dim(yy, mm)) continue
-                tl++
-                var wd = new Date(yy, mm, dn).getDay()
-                if (st2 === "clean") { cb[wd]++; tc++ } else if (st2 === "relapse") rb[wd]++
-            }
-        }
-
         var cleanCount = 0, total = dim(displayYear, displayMonth)
         for (var q = 1; q <= total; q++) if (getState(displayYear, displayMonth, q) === "clean") cleanCount++
 
         currentStreakValue = streak
         bestStreakValue = best
         monthCleanValue = cleanCount
-        cleanByDay = cb
-        relapseByDay = rb
-        totalClean = tc
-        totalLogged = tl
     }
 
     // ---------- particle burst ----------
