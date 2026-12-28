@@ -3,7 +3,7 @@ name = "nofap-tracker-rust"
 version = "1.0.0"
 edition = "2024"
 description = "NoFap Tracker — lean Rust Wayland layer-shell widget (calendar, insights, milestones)"
-license = "GPL-2.0-or-later"
+license = "MIT"
 
 [dependencies]
 ab_glyph = "0.2.33"

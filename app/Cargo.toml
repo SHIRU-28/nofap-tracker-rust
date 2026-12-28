@@ -3,7 +3,7 @@ name = "nofap-widget"
 version = "1.0.0"
 edition = "2021"
 description = "NoFap Tracker — cross-platform CPU-rendered widget (calendar, insights, milestones)"
-license = "GPL-2.0-or-later"
+license = "MIT"
 
 # Detached from the root crate: this crate is its own workspace so the
 # original Wayland standalone in ../src/ stays untouched and independent.
