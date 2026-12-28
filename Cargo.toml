@@ -1,6 +1,6 @@
 [package]
 name = "nofap-tracker-rust"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 description = "NoFap Tracker — lean Rust Wayland layer-shell widget (calendar, insights, milestones)"
 license = "MIT"

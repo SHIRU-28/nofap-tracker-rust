@@ -47,6 +47,58 @@ letting the wallpaper through:
   <img src="docs/images/macos-calendar.png" width="400" alt="NoFap Tracker running on macOS — transparent liquid-glass widget floating over a red desktop wallpaper" />
 </p>
 
+## 📖 How to Use — The Cycle Method
+
+This tracker uses a **cycle method**: you alternate clean days with a
+planned release day, then slowly grow the clean streak.
+
+**Day colors:**
+
+- 🟢 **Green** — clean day
+- 🟠 **Orange** — didn't fap, but did it halfway or peeked at sexual stuff
+  (the *"edge"* state)
+- 🔴 **Red** — fapped (a planned release day is marked red, too)
+
+**The cycle:** `N clean days → 1 release day → repeat`
+
+### Start here
+
+1. **1 clean day / 1 release day** — repeat for a minimum of 1 month, or
+   until you feel confident adding another clean day.
+2. **2 clean days / 1 release day** — minimum 1 month, or until you feel
+   confident adding another clean day.
+3. **3 clean days / 1 release day** — minimum 1 month, or until you feel
+   confident adding another clean day.
+
+Keep adding a clean day each time you feel confident. There's no fixed end.
+
+### Rules
+
+1. A clean day means *clean* — no fapping, no edging, no peeking. Slip =
+   the day doesn't count.
+2. A release day is **one** release, not a binge. The point is to
+   discharge the urge, not go wild.
+3. Don't level up mid-cycle. Finish the cycle, then decide.
+4. Only add a clean day when you're *confident*, not white-knuckling it.
+5. A missed release day is fine — staying clean is a bonus.
+
+### Why this works
+
+This method builds control. You're not trying to win one big fight
+against the urge — you're practicing against it in small, repeatable
+rounds, like learning any other skill. Over time, the clean days get
+easier and the urge gets smaller, because you've trained yourself to
+handle it instead of just resisting it.
+
+### Tips
+
+Track every day (release days too), expect setbacks and just restart the
+cycle, re-evaluate monthly — if you're only *surviving* clean days, don't
+level up yet.
+
+> ⚠️ Personal self-control method, not medical advice. If compulsive
+> behavior is seriously affecting your life, talk to a professional.
+
 ## Download &amp; Install
 
 ### Cross-platform app (`app/`) — Linux · Windows · macOS
@@ -55,20 +107,20 @@ Grab the installer for your OS from the
 [**latest release**](https://github.com/SHIRU-28/nofap-tracker-rust/releases/latest):
 
 - **Linux (`.deb`)** —
-  [nofap-tracker_1.1.0_linux_amd64.deb](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_linux_amd64.deb):
-  `sudo dpkg -i nofap-tracker_1.1.0_linux_amd64.deb` (or install with your
+  [nofap-tracker_1.1.1_linux_amd64.deb](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.1/nofap-tracker_1.1.1_linux_amd64.deb):
+  `sudo dpkg -i nofap-tracker_1.1.1_linux_amd64.deb` (or install with your
   package manager). (No AppImage ships yet — it can be built from source,
   see below; the `.deb` covers Linux installs.) On Linux the widget is a
   Wayland layer-shell overlay pinned to a screen corner; use
   `--anchor top-right|bottom-right|top-left|bottom-left` to move it.
 - **Windows** —
-  [nofap-tracker_1.1.0_windows_setup.exe](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_windows_setup.exe):
+  [nofap-tracker_1.1.1_windows_setup.exe](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.1/nofap-tracker_1.1.1_windows_setup.exe):
   run the NSIS installer and follow the wizard. The widget window is
   undecorated, transparent, always-on-top, and does not appear in the
   taskbar. (Unsigned build — SmartScreen may warn on first run; choose
   *More info → Run anyway*.)
 - **macOS** —
-  [nofap-tracker_1.1.0_macos_apple-silicon.dmg](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.0/nofap-tracker_1.1.0_macos_apple-silicon.dmg):
+  [nofap-tracker_1.1.1_macos_apple-silicon.dmg](https://github.com/SHIRU-28/nofap-tracker-rust/releases/download/v1.1.1/nofap-tracker_1.1.1_macos_apple-silicon.dmg):
   open the `.dmg` and drag **NoFap Tracker.app** to `Applications`. Apple
   Silicon build; on Intel Macs build from source (below). The app is not
   notarized/signed, so Gatekeeper may block the first launch: right-click
@@ -132,7 +184,7 @@ cd app && cargo packager --formats dmg         --config "$(cat packager.json)"  
 # is broken upstream — CI ships a manual NSIS build and the Linux .deb only;
 # packager.json therefore lists only deb+dmg):
 & "C:\Program Files (x86)\NSIS\makensis.exe" packager\installer.nsi          # Windows
-# installers land in app/ (e.g. nofap-widget_1.1.0_amd64.deb)
+# installers land in app/ (e.g. nofap-widget_1.1.1_amd64.deb)
 ```
 
 (The config is passed as a raw JSON string because cargo-packager 0.11.x

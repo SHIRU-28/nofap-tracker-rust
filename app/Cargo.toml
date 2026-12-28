@@ -1,6 +1,6 @@
 [package]
 name = "nofap-widget"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 description = "NoFap Tracker — cross-platform CPU-rendered widget (calendar, insights, milestones)"
 license = "MIT"
