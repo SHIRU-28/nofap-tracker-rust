@@ -1,12 +1,13 @@
 //! NoFap Tracker — cross-platform CPU-rendered widget (tiny-skia).
 //!
 //! Platform-free `Core` state/logic lives in `core.rs`; OS window/event
-//! loops live in `platform/` (Linux layer-shell today; Windows/macOS in
-//! Task 2). Rendering is CPU-only and redraw-on-demand: idle is ~0% CPU/GPU.
+//! loops live in `platform/` (Linux layer-shell, Windows layered window,
+//! macOS winit+softbuffer). Rendering is CPU-only and redraw-on-demand:
+//! idle is ~0% CPU/GPU.
 //!
 //! CLI: --check-data, --import-data <path>, --data-dir <path>,
-//!      --output-index N (Linux), --anchor <where> (Linux),
-//!      --tab <name>, --insights-mode <0|1>
+//!      --output-index N (Linux), --anchor <where>,
+//!      --tab <name>, --insights-mode <0|1>, --goal-days <n>
 
 mod core;
 mod model;
@@ -19,7 +20,7 @@ use std::path::PathBuf;
 use core::{
     Core, RunOptions, load_marks, print_data_summary, resolve_paths, save_marks,
 };
-use model::marks_from_json;
+use model::marks_from_json_counted;
 
 const USAGE: &str = "\
 nofap-widget — NoFap tracking calendar widget (CPU-rendered)
@@ -32,7 +33,7 @@ OPTIONS:
       --import-data <path>    Import marks JSON (QML format) into the data file and exit
       --data-dir <path>       Use an alternate data directory
       --output-index <n>      Anchor to output n (registry order, Linux only, default 0)
-      --anchor <where>        top-right (default) | bottom-right | top-left | bottom-left (Linux only)
+      --anchor <where>        top-right (default) | bottom-right | top-left | bottom-left
       --tab <name>            Start on calendar | insights | milestones (QA)
       --insights-mode <0|1>   Start insights in month (0) or all-time (1) mode (QA)
       --goal-days <n>         Set streak goal in days (default 30) and save it
@@ -40,6 +41,24 @@ OPTIONS:
   -h, --help                  Show this help
   -V, --version               Show version
 ";
+
+/// Take the next arg as an option value; missing values are usage errors
+/// (exit 2), never a silent fall-through into launching the GUI.
+fn take_value(args: &[String], i: &mut usize, flag: &str) -> String {
+    *i += 1;
+    match args.get(*i) {
+        Some(v) if !v.starts_with("--") => v.clone(),
+        _ => {
+            eprintln!("error: missing value for {flag}\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn invalid_value(flag: &str, value: &str, expected: &str) -> ! {
+    eprintln!("error: invalid value '{value}' for {flag} (expected {expected})\n\n{USAGE}");
+    std::process::exit(2);
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,45 +79,59 @@ fn main() {
             }
             "--check-data" => mode_check = true,
             "--import-data" => {
-                i += 1;
-                mode_import = args.get(i).map(PathBuf::from);
+                let v = take_value(&args, &mut i, "--import-data");
+                mode_import = Some(PathBuf::from(v));
             }
             "--data-dir" => {
-                i += 1;
-                opts.data_dir_override = args.get(i).map(PathBuf::from);
+                let v = take_value(&args, &mut i, "--data-dir");
+                opts.data_dir_override = Some(PathBuf::from(v));
             }
             "--output-index" => {
-                i += 1;
-                opts.output_index = args.get(i).and_then(|s| s.parse().ok());
+                let v = take_value(&args, &mut i, "--output-index");
+                opts.output_index = Some(match v.parse() {
+                    Ok(n) => n,
+                    Err(_) => invalid_value("--output-index", &v, "a non-negative integer"),
+                });
             }
             "--anchor" => {
-                i += 1;
-                if let Some(a) = args.get(i) {
-                    opts.anchor = a.clone();
+                let v = take_value(&args, &mut i, "--anchor");
+                match v.as_str() {
+                    "top-right" | "bottom-right" | "top-left" | "bottom-left" => {
+                        opts.anchor = v;
+                    }
+                    _ => invalid_value(
+                        "--anchor",
+                        &v,
+                        "top-right | bottom-right | top-left | bottom-left",
+                    ),
                 }
             }
             "--tab" => {
-                i += 1;
-                opts.initial_tab = match args.get(i).map(|s| s.as_str()) {
-                    Some("insights") => 1,
-                    Some("milestones") => 2,
-                    _ => 0,
+                let v = take_value(&args, &mut i, "--tab");
+                opts.initial_tab = match v.as_str() {
+                    "calendar" => 0,
+                    "insights" => 1,
+                    "milestones" => 2,
+                    _ => invalid_value("--tab", &v, "calendar | insights | milestones"),
                 };
             }
             "--insights-mode" => {
-                i += 1;
-                opts.initial_insights_mode = args
-                    .get(i)
-                    .and_then(|s| s.parse::<u8>().ok())
-                    .map(|m| m.min(1));
+                let v = take_value(&args, &mut i, "--insights-mode");
+                opts.initial_insights_mode = Some(match v.parse::<u8>() {
+                    Ok(m @ 0..=1) => m,
+                    _ => invalid_value("--insights-mode", &v, "0 or 1"),
+                });
             }
             "--render-png" => {
-                i += 1;
-                mode_render_png = args.get(i).map(PathBuf::from);
+                let v = take_value(&args, &mut i, "--render-png");
+                mode_render_png = Some(PathBuf::from(v));
             }
             "--goal-days" => {
-                i += 1;
-                opts.goal_days = args.get(i).and_then(|s| s.parse::<u32>().ok());
+                let v = take_value(&args, &mut i, "--goal-days");
+                opts.goal_days = Some(match v.parse::<u32>() {
+                    Ok(n) if n >= 1 => n,
+                    _ => invalid_value("--goal-days", &v, "a positive integer"),
+                });
             }
             other => {
                 eprintln!("unknown argument: {other}\n\n{USAGE}");
@@ -131,7 +164,14 @@ fn main() {
                 std::process::exit(1);
             }
         };
-        let marks = marks_from_json(&v);
+        let (marks, dropped) = marks_from_json_counted(&v);
+        if dropped > 0 {
+            eprintln!(
+                "warning: dropped {dropped} invalid entr{} from {} (the previous data file is kept as .bak)",
+                if dropped == 1 { "y" } else { "ies" },
+                src.display()
+            );
+        }
         if let Err(e) = save_marks(&paths, &marks) {
             eprintln!("error: {e}");
             std::process::exit(1);

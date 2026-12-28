@@ -26,7 +26,7 @@ use tiny_skia::Pixmap;
 
 use crate::model::{
     Action, HitRect, Marks, SimpleDate, best_streak, current_streak, get_state, marks_from_json,
-    month_clean, next_state, set_state, state_rgb, today_local,
+    marks_from_json_counted, month_clean, next_state, set_state, state_rgb, today_local,
 };
 use crate::render::{AnimState, INS_MAX_SCROLL, Particle, ViewParams, draw_widget};
 use crate::text::Fonts;
@@ -69,9 +69,9 @@ pub fn resolve_paths(data_dir_override: Option<PathBuf>) -> Paths {
     }
 }
 
-/// Upper bound for the configurable streak goal (plasmoid goal is
-/// unbounded; this only guards against corrupt settings values).
-pub const GOAL_DAYS_MAX: u32 = 3650;
+/// Upper bound for the configurable streak goal, matching the
+/// plasmoid's config cap (plasmoid/contents/config/main.xml).
+pub const GOAL_DAYS_MAX: u32 = 365;
 
 fn default_goal_days() -> u32 {
     30
@@ -100,34 +100,53 @@ impl Default for SettingsData {
 }
 
 pub fn atomic_write_json(path: &PathBuf, value: &serde_json::Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
+    if let Some(parent) = parent {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+        // Tracking data is personal: keep the app data dir owner-only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
         }
     }
     // Unique tmp name (data.json.tmp.<pid>) so concurrent writers can't
-    // clobber each other's staging file.
+    // clobber each other's staging file. Opened create-new (never follows
+    // a pre-planted symlink at the predictable tmp path) with 0600 on Unix.
     let tmp_name = format!(
         "{}.tmp.{}",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("data.json"),
         std::process::id()
     );
-    let tmp = match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.join(&tmp_name),
-        _ => PathBuf::from(&tmp_name),
+    let tmp = match parent {
+        Some(parent) => parent.join(&tmp_name),
+        None => PathBuf::from(&tmp_name),
     };
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     // Write + fsync the tmp file (errors propagated, not swallowed) before
     // rename, so a crash cannot leave a torn destination file.
     {
         use std::io::Write;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&tmp)
-            .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+        let open_tmp = |tmp: &PathBuf| {
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            opts.open(tmp)
+        };
+        let mut f = match open_tmp(&tmp) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Stale tmp from a crashed process with a recycled PID.
+                let _ = std::fs::remove_file(&tmp);
+                open_tmp(&tmp).map_err(|e| format!("write {}: {e}", tmp.display()))?
+            }
+            Err(e) => return Err(format!("write {}: {e}", tmp.display())),
+        };
         f.write_all(text.as_bytes())
             .map_err(|e| format!("write {}: {e}", tmp.display()))?;
         f.sync_all()
@@ -137,12 +156,76 @@ pub fn atomic_write_json(path: &PathBuf, value: &serde_json::Value) -> Result<()
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("rename to {}: {e}", path.display()));
     }
+    // Best-effort fsync of the directory so the rename itself survives a
+    // power loss (unsupported on some filesystems — hence ignored result).
+    if let Some(parent) = parent {
+        if let Ok(dir) = std::fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
     Ok(())
 }
 
 pub fn save_marks(paths: &Paths, marks: &Marks) -> Result<(), String> {
+    // Keep the previous file as <name>.bak so a sanitized/corrupt save can
+    // never permanently destroy the only copy of someone's history.
+    if paths.data_file.exists() {
+        let bak = paths.data_file.with_extension("json.bak");
+        std::fs::copy(&paths.data_file, &bak)
+            .map_err(|e| format!("backup {}: {e}", bak.display()))?;
+    }
     let v = serde_json::to_value(marks).map_err(|e| e.to_string())?;
     atomic_write_json(&paths.data_file, &v)
+}
+
+/// Read marks from disk without warnings (for merge-before-save).
+fn read_marks_file(path: &PathBuf) -> Marks {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(v) => marks_from_json(&v),
+            Err(_) => BTreeMap::new(),
+        },
+        Err(_) => BTreeMap::new(),
+    }
+}
+
+/// Three-way merge for multi-instance safety: start from what's on disk,
+/// apply everything this instance changed relative to its load-time
+/// snapshot (additions, edits, deletions — we win conflicts), and drop
+/// months left empty. Edits made by other instances since our load are
+/// preserved instead of being overwritten by our whole-map save.
+pub fn merge_marks(snapshot: &Marks, memory: &Marks, on_disk: &Marks) -> Marks {
+    let mut merged: Marks = on_disk.clone();
+    let mem_get = |mk: &str, dk: &str| -> Option<&String> {
+        memory.get(mk).and_then(|days| days.get(dk))
+    };
+    for (mk, days) in snapshot {
+        for (dk, sv) in days {
+            let mv = mem_get(mk, dk);
+            if mv.map(|s| s.as_str()) != Some(sv.as_str()) {
+                match mv {
+                    Some(s) => {
+                        merged.entry(mk.clone()).or_default().insert(dk.clone(), s.clone());
+                    }
+                    None => {
+                        if let Some(days) = merged.get_mut(mk) {
+                            days.remove(dk);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (mk, days) in memory {
+        for (dk, mv) in days {
+            let was_loaded = snapshot.get(mk).and_then(|d| d.get(dk)).is_some();
+            if !was_loaded {
+                merged.entry(mk.clone()).or_default().insert(dk.clone(), mv.clone());
+            }
+        }
+    }
+    merged.retain(|_, days| !days.is_empty());
+    merged
 }
 
 pub fn save_settings(paths: &Paths, s: &SettingsData) -> Result<(), String> {
@@ -153,7 +236,17 @@ pub fn save_settings(paths: &Paths, s: &SettingsData) -> Result<(), String> {
 pub fn load_marks(paths: &Paths) -> Marks {
     match std::fs::read_to_string(&paths.data_file) {
         Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
-            Ok(v) => marks_from_json(&v),
+            Ok(v) => {
+                let (marks, dropped) = marks_from_json_counted(&v);
+                if dropped > 0 {
+                    eprintln!(
+                        "warning: dropped {dropped} invalid entr{} in {} (the original file is kept as .bak on the next save)",
+                        if dropped == 1 { "y" } else { "ies" },
+                        paths.data_file.display()
+                    );
+                }
+                marks
+            }
             Err(e) => {
                 eprintln!(
                     "warning: ignoring corrupt {} ({e})",
@@ -205,7 +298,8 @@ pub struct RunOptions {
     pub data_dir_override: Option<PathBuf>,
     /// Linux only: registry output index (default 0). Ignored elsewhere.
     pub output_index: Option<usize>,
-    /// Linux only: `top-right` (default) | `bottom-right` | `top-left` | `bottom-left`.
+    /// `top-right` (default) | `bottom-right` | `top-left` | `bottom-left`
+    /// (all platforms; only the Linux backend calls it layer-shell anchoring).
     pub anchor: String,
     pub initial_tab: usize,
     pub initial_insights_mode: Option<u8>,
@@ -250,6 +344,11 @@ pub struct Core {
     pub hits: Vec<HitRect>,
     pub hover: Option<(f64, f64)>,
     pub hover_in: bool,
+    /// Action under the pointer (identity, not just inside/outside) so
+    /// moving cell-to-cell redraws and moves the highlight.
+    pub hover_action: Option<Action>,
+    /// Marks as loaded/last saved — merge base for multi-instance safety.
+    marks_snapshot: Marks,
     pub pressed: Option<(f64, f64)>,
     pub particles: Vec<Particle>,
     /// Insights-tab scroll offset (logical px, 0 = top, clamped).
@@ -270,11 +369,13 @@ impl Core {
     ) -> Self {
         let today = today_local();
         let now = Instant::now();
+        let marks_snapshot = marks.clone();
         let mut core = Self {
             fonts,
             paths,
             settings,
             marks,
+            marks_snapshot,
             today,
             display_y: today.y,
             display_m0: today.m0,
@@ -283,6 +384,7 @@ impl Core {
             hits: Vec::new(),
             hover: None,
             hover_in: false,
+            hover_action: None,
             pressed: None,
             particles: Vec::new(),
             insights_scroll: 0.0,
@@ -400,7 +502,7 @@ impl Core {
                     next_state(cur)
                 };
                 set_state(&mut self.marks, y, m0, d, nx);
-                if let Err(e) = save_marks(&self.paths, &self.marks) {
+                if let Err(e) = self.persist_marks() {
                     eprintln!("warning: {e}");
                 }
                 if !nx.is_empty() {
@@ -446,16 +548,25 @@ impl Core {
             .map(|h| h.action.clone())
     }
 
+    /// Save marks with a three-way merge against the on-disk file, so a
+    /// second running instance's edits made since our load survive.
+    pub fn persist_marks(&mut self) -> Result<(), String> {
+        let on_disk = read_marks_file(&self.paths.data_file);
+        let merged = merge_marks(&self.marks_snapshot, &self.marks, &on_disk);
+        save_marks(&self.paths, &merged)?;
+        self.marks = merged.clone();
+        self.marks_snapshot = merged;
+        Ok(())
+    }
+
     /// Pointer motion/enter. Returns true if the hover-highlight state changed
     /// and the backend should redraw.
     pub fn on_pointer_move(&mut self, pos: (f64, f64)) -> bool {
         self.hover = Some(pos);
-        let inside = self
-            .hits
-            .iter()
-            .any(|h| h.contains(pos.0, pos.1));
-        if inside != self.hover_in {
-            self.hover_in = inside;
+        let action = self.action_at(pos);
+        self.hover_in = action.is_some();
+        if action != self.hover_action {
+            self.hover_action = action;
             true
         } else {
             false
@@ -465,7 +576,9 @@ impl Core {
     /// Pointer leave. Returns true if the backend should redraw.
     pub fn on_pointer_leave(&mut self) -> bool {
         self.hover = None;
-        if self.hover_in {
+        let was_hovering = self.hover_action.is_some() || self.hover_in;
+        self.hover_action = None;
+        if was_hovering {
             self.hover_in = false;
             true
         } else {
@@ -517,9 +630,12 @@ impl Core {
         };
         self.wheel_accum += dv;
         let now = Instant::now();
-        if self.wheel_accum.abs() > 1.0
-            && now.duration_since(self.last_wheel) > Duration::from_millis(300)
-        {
+        // Throttle small steps to ~300ms so trackpad pixel bursts don't
+        // spin months wildly, but never drop a fast second notch: a
+        // discrete notch contributes 10 units, pixel events accumulate
+        // toward it — at >= 4 units of intent, apply immediately.
+        let throttled = now.duration_since(self.last_wheel) <= Duration::from_millis(300);
+        if self.wheel_accum.abs() > 1.0 && (!throttled || self.wheel_accum.abs() >= 4.0) {
             let dir = if self.wheel_accum > 0.0 { 1 } else { -1 };
             self.wheel_accum = 0.0;
             self.last_wheel = now;
@@ -584,8 +700,45 @@ mod tests {
         // Mirror load_settings' clamping without touching the filesystem.
         let mut s: SettingsData = serde_json::from_str(json).unwrap_or_default();
         s.insights_mode = s.insights_mode.min(1);
-        s.goal_days = s.goal_days.clamp(1, 3650);
+        s.goal_days = s.goal_days.clamp(1, GOAL_DAYS_MAX);
         s
+    }
+
+    fn test_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nofap-widget-test-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn test_core(tag: &str) -> Core {
+        let paths = resolve_paths(Some(test_dir(tag)));
+        Core::new(
+            Fonts::load().expect("fonts load (embedded fallback)"),
+            paths,
+            SettingsData::default(),
+            BTreeMap::new(),
+            0,
+        )
+    }
+
+    fn render_once(core: &mut Core) {
+        let mut pix = Pixmap::new(380, 620).unwrap();
+        core.render(&mut pix, 1.0);
+    }
+
+    fn day_center(core: &Core, want_day: u32) -> (f64, f64) {
+        for h in &core.hits {
+            if let Action::Day { d, .. } = h.action {
+                if d == want_day {
+                    return ((h.x + h.w / 2.0) as f64, (h.y + h.h / 2.0) as f64);
+                }
+            }
+        }
+        panic!("day {want_day} hit rect not found");
     }
 
     #[test]
@@ -599,7 +752,8 @@ mod tests {
     fn goal_days_clamps_to_sane_range() {
         assert_eq!(settings_from("{\"goal_days\":0}").goal_days, 1);
         assert_eq!(settings_from("{\"goal_days\":7}").goal_days, 7);
-        assert_eq!(settings_from("{\"goal_days\":999999}").goal_days, 3650);
+        // Parity with the plasmoid config cap (365 days).
+        assert_eq!(settings_from("{\"goal_days\":999999}").goal_days, 365);
     }
 
     #[test]
@@ -610,5 +764,100 @@ mod tests {
         };
         let text = serde_json::to_string(&s).unwrap();
         assert_eq!(settings_from(&text).goal_days, 90);
+    }
+
+    #[test]
+    fn hover_redraws_when_moving_between_cells() {
+        let mut core = test_core("hover");
+        render_once(&mut core);
+        let c1 = day_center(&core, 1);
+        let c2 = day_center(&core, 2);
+        assert!(core.on_pointer_move(c1), "entering a cell redraws");
+        assert!(
+            core.on_pointer_move(c2),
+            "moving cell-to-cell must redraw (highlight moves with pointer)"
+        );
+        assert!(!core.on_pointer_move(c2), "staying in same cell: no redraw");
+        assert!(core.on_pointer_move((2.0, 2.0)), "leaving all cells redraws");
+        assert!(!core.on_pointer_move((3.0, 3.0)), "outside: no redraw");
+    }
+
+    #[test]
+    fn wheel_fast_double_notch_applies_both_steps() {
+        let mut core = test_core("wheel");
+        let start = core.display_y * 12 + core.display_m0 as i32;
+        assert!(core.on_axis(0.0, 1), "first notch applies");
+        assert!(core.on_axis(0.0, 1), "fast second notch must not be dropped");
+        let end = core.display_y * 12 + core.display_m0 as i32;
+        assert_eq!(end, start + 2);
+    }
+
+    fn marks(pairs: &[(&str, &str, &str)]) -> Marks {
+        let mut m: Marks = BTreeMap::new();
+        for (mk, d, s) in pairs {
+            m.entry(mk.to_string())
+                .or_default()
+                .insert(d.to_string(), s.to_string());
+        }
+        m
+    }
+
+    #[test]
+    fn merge_marks_preserves_other_instances_edits() {
+        // Snapshot at load; we added day2, another instance added day3 on disk.
+        let snapshot = marks(&[("2024-0", "1", "clean")]);
+        let memory = marks(&[("2024-0", "1", "clean"), ("2024-0", "2", "relapse")]);
+        let on_disk = marks(&[("2024-0", "1", "clean"), ("2024-0", "3", "edge")]);
+        let merged = merge_marks(&snapshot, &memory, &on_disk);
+        assert_eq!(
+            merged,
+            marks(&[
+                ("2024-0", "1", "clean"),
+                ("2024-0", "2", "relapse"),
+                ("2024-0", "3", "edge")
+            ])
+        );
+    }
+
+    #[test]
+    fn merge_marks_applies_our_deletions_and_wins_conflicts() {
+        let snapshot = marks(&[("2024-0", "1", "clean"), ("2024-0", "2", "clean")]);
+        // We deleted day1 and changed day2; other instance changed day2 too
+        // (and added day3, which must survive).
+        let memory = marks(&[("2024-0", "2", "edge")]);
+        let on_disk = marks(&[
+            ("2024-0", "1", "clean"),
+            ("2024-0", "2", "relapse"),
+            ("2024-0", "3", "clean"),
+        ]);
+        let merged = merge_marks(&snapshot, &memory, &on_disk);
+        assert_eq!(
+            merged,
+            marks(&[("2024-0", "2", "edge"), ("2024-0", "3", "clean")])
+        );
+    }
+
+    #[test]
+    fn save_marks_keeps_backup_of_previous_file() {
+        let paths = resolve_paths(Some(test_dir("backup")));
+        let mut v1: Marks = BTreeMap::new();
+        v1.insert(
+            "2024-0".to_string(),
+            BTreeMap::from([("1".to_string(), "clean".to_string())]),
+        );
+        save_marks(&paths, &v1).unwrap();
+        let mut v2 = v1.clone();
+        v2.get_mut("2024-0").unwrap().insert("2".into(), "relapse".into());
+        save_marks(&paths, &v2).unwrap();
+        let bak = paths.data_file.with_extension("json.bak");
+        let bak_text = std::fs::read_to_string(&bak).expect("backup file exists");
+        let bak_marks = marks_from_json(&serde_json::from_str::<serde_json::Value>(&bak_text).unwrap());
+        assert_eq!(bak_marks, v1, "backup holds the previous marks");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&paths.data_file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "data file is owner-only");
+        }
     }
 }

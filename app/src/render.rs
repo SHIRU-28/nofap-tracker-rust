@@ -1442,7 +1442,7 @@ fn draw_insights(ctx: &mut Ctx, p: &ViewParams) {
             );
         }
         // shared scale across all three series (QML radarMax = max of all)
-        let max_v = s.radar_max.max(s.relapse_max).max(1) as f32;
+        let max_v = s.radar_max.max(1) as f32;
         let draw_poly = |ctx: &mut Ctx,
                          vals: &[u32; 7],
                          stroke_rgb: (u8, u8, u8),
@@ -1671,7 +1671,7 @@ fn draw_milestones(ctx: &mut Ctx, p: &ViewParams) {
     // (No halo blob — it read as a solid circle behind the hexagon.)
     ctx.stroke_circle(cx, cy, 92.0, col(C_WHITE, 0.20), 7.0);
     // Streak goal is configurable (settings.json / --goal-days, default
-    // 30); Core clamps it to 1..=3650, but guard the division anyway.
+    // 30); Core clamps it to 1..=365, but guard the division anyway.
     let goal = p.goal_days.max(1);
     let pct = (streak as f32 / goal as f32).min(1.0);
     let sweep = p.anim.view_progress(1400, p.now) * pct * 359.9;

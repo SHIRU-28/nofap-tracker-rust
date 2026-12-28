@@ -46,25 +46,41 @@ pub fn normalize_state(s: &str) -> &str {
 
 /// Sanitize an arbitrary JSON value into Marks (mirrors QML migration on load).
 pub fn marks_from_json(v: &serde_json::Value) -> Marks {
+    marks_from_json_counted(v).0
+}
+
+/// Like [`marks_from_json`], but also counts entries that were dropped
+/// (non-object months, non-string day values, unknown states) so callers
+/// can warn instead of silently sanitizing someone's history.
+pub fn marks_from_json_counted(v: &serde_json::Value) -> (Marks, usize) {
     let mut out: Marks = BTreeMap::new();
-    let Some(obj) = v.as_object() else { return out };
+    let mut dropped = 0usize;
+    let Some(obj) = v.as_object() else {
+        return (out, 0);
+    };
     for (mk, month) in obj {
         let Some(days) = month.as_object() else {
+            dropped += 1;
             continue;
         };
         let mut dm = BTreeMap::new();
         for (dk, dv) in days {
-            let Some(s) = dv.as_str() else { continue };
+            let Some(s) = dv.as_str() else {
+                dropped += 1;
+                continue;
+            };
             let n = normalize_state(s);
             if matches!(n, "clean" | "edge" | "relapse") {
                 dm.insert(dk.clone(), n.to_string());
+            } else {
+                dropped += 1;
             }
         }
         if !dm.is_empty() {
             out.insert(mk.clone(), dm);
         }
     }
-    out
+    (out, dropped)
 }
 
 pub fn month_key(y: i32, m0: u32) -> String {
@@ -439,7 +455,12 @@ pub fn compute_insights(
     let mut mx = 1u32;
     let mut rmx = 1u32;
     for i in 0..7 {
-        mx = mx.max(s.radar_clean[i]).max(s.radar_edge[i]);
+        // Shared radar scale across all three series, matching the
+        // plasmoid (InsightsView radarMax = max of clean/edge/relapse).
+        mx = mx
+            .max(s.radar_clean[i])
+            .max(s.radar_edge[i])
+            .max(s.radar_relapse[i]);
         if s.radar_relapse[i] > rmx {
             rmx = s.radar_relapse[i];
         }
@@ -633,5 +654,35 @@ mod tests {
         assert_eq!(s.heat.len(), 32);
         // last heat cell is today
         assert_eq!(s.heat.last().unwrap().date, today);
+    }
+
+    #[test]
+    fn marks_from_json_counted_reports_dropped_entries() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"2024-0":{"1":"clean","2":"bogus","3":5,"4":"ok"},"bad":5,"2024-1":{}}"#,
+        )
+        .unwrap();
+        let (m, dropped) = marks_from_json_counted(&v);
+        // kept: day1 clean + day4 (legacy "ok" normalizes to clean)
+        assert_eq!(get_state(&m, 2024, 0, 1), "clean");
+        assert_eq!(get_state(&m, 2024, 0, 4), "clean");
+        // dropped: bogus state, non-string value, non-object month
+        assert_eq!(dropped, 3);
+    }
+
+    #[test]
+    fn radar_max_includes_relapse_series() {
+        // Mondays in Jan 2024: 1, 8, 15, 22, 29 (2024-01-01 was a Monday).
+        let m = marks(&[
+            ("2024-0", "1", "relapse"),
+            ("2024-0", "8", "relapse"),
+            ("2024-0", "15", "relapse"),
+            ("2024-0", "22", "relapse"),
+            ("2024-0", "29", "relapse"),
+        ]);
+        let today = SimpleDate::new(2024, 0, 31);
+        let s = compute_insights(&m, 2024, 0, today, true);
+        assert_eq!(s.radar_relapse[1], 5, "Monday relapse count");
+        assert_eq!(s.radar_max, 5, "shared radar scale includes relapse");
     }
 }
