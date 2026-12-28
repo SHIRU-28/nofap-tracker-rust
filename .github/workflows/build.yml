@@ -45,7 +45,10 @@ jobs:
       - name: Test (app/)
         run: cargo test --locked --manifest-path app/Cargo.toml
 
+      # Root crate is the legacy Wayland-only standalone — it only
+      # builds/tests on Linux runners.
       - name: Test (root standalone)
+        if: runner.os == 'Linux'
         run: cargo test --locked
 
       - name: Build release (app/)
